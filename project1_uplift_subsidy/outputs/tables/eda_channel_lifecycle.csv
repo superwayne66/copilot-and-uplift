@@ -1,0 +1,7 @@
+channel,lifecycle_stage,n_users,ctrl_visit_pct,trt_visit_pct,visit_lift_pp,spend_lift_usd
+Multichannel,Returning,3138,15.254,21.146,5.892,1.058
+Multichannel,Newbie,4624,11.205,18.149,6.945,1.273
+Phone,Returning,14198,11.707,17.316,5.609,0.124
+Phone,Newbie,13823,5.682,12.019,6.337,0.673
+Web,Returning,14520,14.574,20.788,6.214,0.412
+Web,Newbie,13697,9.0,14.975,5.975,0.875

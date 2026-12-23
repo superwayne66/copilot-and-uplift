@@ -1,0 +1,15 @@
+dimension,subgroup,n_users,ctrl_visit_pct,mens_arm_visit_pct,womens_arm_visit_pct,best_arm,any_email_visit_lift_pp,visit_p_value,spend_lift_usd,spend_p_value,visit_q_value_fdr,spend_q_value_fdr,visit_sig_fdr_005,spend_sig_fdr_005
+Lifecycle,Newbie (New User),32144,7.88,15.41,12.92,Mens E-Mail,6.28,0.0,0.846,1.0339438600269773e-09,0.0,0.0,True,True
+Lifecycle,Returning User,31856,13.37,21.16,17.39,Mens E-Mail,5.9,0.0,0.346,0.05156971989157569,0.0,0.055537,True,False
+Channel,Multichannel,7762,12.85,21.15,17.56,Mens E-Mail,6.5,7.396305790052793e-13,1.183,0.00048563820713745475,0.0,0.00136,True,True
+Channel,Web,28217,11.89,19.44,16.45,Mens E-Mail,6.07,0.0,0.635,0.0003104976519414607,0.0,0.001087,True,True
+Channel,Phone,28021,8.72,16.28,13.18,Mens E-Mail,5.99,0.0,0.396,0.01374457219756437,0.0,0.02138,True,True
+Geo,Urban,25661,9.68,17.65,14.38,Mens E-Mail,6.33,0.0,0.703,5.423722997592501e-05,0.0,0.000253,True,True
+Geo,Suburban,28776,9.9,17.34,14.79,Mens E-Mail,6.15,0.0,0.488,0.004956036006047208,0.0,0.009912,True,True
+Geo,Rural,9563,15.36,22.7,18.26,Mens E-Mail,5.15,1.4794985236932234e-09,0.636,0.020730697933172844,0.0,0.029023,True,True
+Category Affinity,Mens_Only,28818,9.98,16.9,11.09,Mens E-Mail,4.0,0.0,0.48,0.006378246032659389,0.0,0.011162,True,True
+Category Affinity,Womens_Only,28734,9.58,16.64,16.98,Womens E-Mail,7.23,0.0,0.624,7.800964859463527e-06,0.0,5.5e-05,True,True
+Category Affinity,Both_Categories,6448,18.05,31.5,25.17,Mens E-Mail,10.32,0.0,1.006,0.041029284975430055,0.0,0.052219,True,False
+RFM,Champions,6047,15.73,25.47,20.81,Mens E-Mail,7.4,2.9260593947810776e-11,0.937,0.05121273064401848,0.0,0.055537,True,False
+RFM,At_Risk_High_Value,13486,10.47,18.27,15.58,Mens E-Mail,6.44,0.0,0.737,0.00409034548662029,0.0,0.009544,True,True
+RFM,Hibernating_Low_Value,18514,6.65,13.51,11.42,Mens E-Mail,5.82,0.0,0.287,0.09485140659655121,0.0,0.094851,True,False

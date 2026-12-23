@@ -1,0 +1,5 @@
+n_users,milp_exact_ms,lp_rounded_ms,lagrangian_dual_ms,speedup_vs_milp_x,milp_profit,lagrangian_profit,optimality_gap_pct
+12800,4700.65,362.08,6.53,719.9,59779.1,59780.65,0.0026
+100000,,,61.63,,,467033.42,
+500000,,,320.48,,,2335146.24,
+1000000,,,734.53,,,4670509.22,

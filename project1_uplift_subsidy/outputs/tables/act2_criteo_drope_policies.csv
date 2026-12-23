@@ -1,0 +1,4 @@
+targeting_cap_pct,causal_inc_visits_per_100,causal_ci95,naive_inc_visits_per_100,random_inc_visits_per_100,lift_vs_naive_pct,lift_vs_random_pct,paired_vs_naive_p,paired_vs_naive_sig_005,paired_vs_random_p,dr_ope_se_reduction_vs_snips_pct
+20,0.652,"[0.5492, 0.7547]",0.6617,0.1367,-1.47,376.75,0.77832,False,0.0,17.24
+30,0.6551,"[0.5474, 0.7627]",0.7024,0.2283,-6.74,186.88,0.155268,False,0.0,16.55
+50,0.663,"[0.5525, 0.7735]",0.704,0.3456,-5.82,91.82,0.201348,False,0.0,16.56

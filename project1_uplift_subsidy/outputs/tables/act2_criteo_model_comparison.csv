@@ -1,0 +1,6 @@
+model,visit_qini_over_random,visit_qini_norm,visit_auuc_over_random,visit_uplift_top10pct_pp,visit_uplift_top20pct_pp,visit_uplift_top30pct_pp
+Naive_Propensity,1522.8435,0.7049,0.003557,5.224,3.759,2.874
+S_Learner,1499.959,0.6943,0.00349,6.316,3.818,2.772
+T_Learner,1533.8176,0.71,0.003569,5.962,3.896,2.89
+X_Learner,1460.0072,0.6758,0.003396,6.05,3.654,2.805
+DR_Learner,1328.8391,0.6151,0.00309,6.053,3.646,2.722

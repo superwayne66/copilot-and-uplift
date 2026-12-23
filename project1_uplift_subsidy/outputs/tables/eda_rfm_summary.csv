@@ -1,0 +1,7 @@
+rfm_segment,n_users,user_share_pct,avg_recency,avg_history_spend,ctrl_visit_pct,trt_visit_pct,visit_lift_pp,ctrl_cvr_pct,trt_cvr_pct,cvr_lift_pp,ctrl_avg_spend,trt_avg_spend,spend_lift_usd
+Champions,6047,9.45,1.4,666.91,15.725,23.126,7.401,1.12,1.886,0.767,1.169,2.106,0.937
+Active_Low_Spend,6830,10.67,2.83,76.12,13.714,19.899,6.185,0.697,1.081,0.384,0.731,1.547,0.816
+Recent_Newbies,6655,10.4,2.82,74.62,7.895,13.12,5.225,0.351,0.777,0.426,0.341,1.088,0.747
+At_Risk_High_Value,13485,21.07,8.72,344.97,10.472,16.917,6.444,0.401,1.1,0.699,0.585,1.322,0.737
+Loyal_High_Value,12468,19.48,3.06,358.31,14.013,19.774,5.761,0.894,1.345,0.451,0.867,1.392,0.526
+Hibernating_Low_Value,18515,28.93,8.99,71.56,6.648,12.466,5.817,0.342,0.687,0.345,0.479,0.767,0.287

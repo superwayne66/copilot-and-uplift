@@ -1,0 +1,10 @@
+category_affinity,segment_name,n_users,visit_rate_pct,cvr_pct,avg_spend
+Both_Categories,Mens E-Mail,2181,31.499,2.43,3.005
+Both_Categories,No E-Mail,2149,18.055,0.931,1.18
+Both_Categories,Womens E-Mail,2118,25.165,1.464,1.342
+Mens_Only,Mens E-Mail,9558,16.897,1.151,1.378
+Mens_Only,No E-Mail,9638,9.981,0.55,0.695
+Mens_Only,Womens E-Mail,9622,11.089,0.613,0.974
+Womens_Only,Mens E-Mail,9568,16.639,1.087,1.106
+Womens_Only,No E-Mail,9519,9.581,0.515,0.491
+Womens_Only,Womens E-Mail,9647,16.979,1.026,1.122
