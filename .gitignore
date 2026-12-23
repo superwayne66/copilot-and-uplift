@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+
+# Secrets & local env
+.env
+.env.local
+*.key
+*.pem
+
+# Large datasets & generated caches / private resumes
+*.duckdb.wal
+.streamlit/secrets.toml
+.cache/
+huggingface_cache/
+project1_uplift_subsidy/data/raw/criteo-uplift-v2.1.csv.gz
+project1_uplift_subsidy/data/raw/mt_lift*
+project2_analytics_copilot/outputs/llm_response_cache.json
+resumes/
