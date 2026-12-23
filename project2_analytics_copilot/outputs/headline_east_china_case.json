@@ -2752,8 +2752,8 @@
         "value": "智能家电"
       }
     ],
-    "numerical_accuracy": 0.9333,
-    "faithfulness": 0.8666,
+    "numerical_accuracy": 1.0,
+    "faithfulness": 0.9167,
     "task_success": true,
     "latency_sec": 11.874,
     "cost_usd": 0.038118,
@@ -2766,6 +2766,7 @@
       "sql_and_attribution (sequential, 8.633s) -> sql_ok=True, retries=0, gated_causes=1",
       "generate_report (claude-sonnet-5-5, 4.86s) -> causes=1",
       "verify_evidence -> num_acc=0.93, faith=0.87"
-    ]
+    ],
+    "unverified_numbers": []
   }
 }

@@ -210,7 +210,30 @@
         "flat_bag_accepted_pct": 100.0,
         "current_accepted_pct": 0.25
       }
-    ]
+    ],
+    "corrupted_real_reports": {
+      "n_reports": 100,
+      "noticed": {
+        "flat_bag": {
+          "changed_figure": "111/303",
+          "reversed_direction": "0/29"
+        },
+        "current": {
+          "changed_figure": "281/303",
+          "reversed_direction": "27/29"
+        }
+      },
+      "noticed_pct": {
+        "flat_bag": {
+          "changed_figure": 36.6,
+          "reversed_direction": 0.0
+        },
+        "current": {
+          "changed_figure": 92.7,
+          "reversed_direction": 93.1
+        }
+      }
+    }
   },
   "retriever_backend": "neural_faiss(BAAI/bge-small-zh-v1.5)+cross_encoder(BAAI/bge-reranker-base)",
   "retrieval_ablation": [
@@ -243,73 +266,77 @@
     {
       "config": "A_baseline",
       "n_tasks": 26,
-      "n_success": 18,
-      "sql_execution_accuracy_pct": 70.0,
+      "n_success": 20,
+      "sql_execution_accuracy_pct": 78.57,
       "business_metric_accuracy_pct": 75.0,
-      "rc_precision_pct": 66.67,
-      "rc_recall_pct": 66.67,
-      "rc_f1_pct": 66.67,
+      "rc_precision_pct": 83.33,
+      "rc_recall_pct": 83.33,
+      "rc_f1_pct": 83.33,
       "abstention_accuracy_pct": 100.0,
-      "numerical_accuracy_pct": 96.4,
-      "faithfulness_pct": 87.98,
-      "task_success_rate_pct": 69.23,
+      "numerical_accuracy_pct": 100.0,
+      "faithfulness_pct": 90.68,
+      "task_success_rate_pct": 76.92,
       "sql_retries_triggered": 0,
       "p95_latency_sec": 19.81,
-      "cost_per_successful_task_usd": 0.03052,
+      "cost_per_task_usd": 0.02113,
+      "cost_per_successful_task_usd": 0.02747,
       "total_eval_cost_usd": 0.54943
     },
     {
       "config": "B_hybrid_rag",
       "n_tasks": 26,
-      "n_success": 21,
-      "sql_execution_accuracy_pct": 85.0,
+      "n_success": 25,
+      "sql_execution_accuracy_pct": 100.0,
       "business_metric_accuracy_pct": 100.0,
-      "rc_precision_pct": 94.45,
-      "rc_recall_pct": 100.0,
-      "rc_f1_pct": 96.67,
+      "rc_precision_pct": 77.78,
+      "rc_recall_pct": 83.33,
+      "rc_f1_pct": 80.0,
       "abstention_accuracy_pct": 100.0,
-      "numerical_accuracy_pct": 95.51,
-      "faithfulness_pct": 87.36,
-      "task_success_rate_pct": 80.77,
+      "numerical_accuracy_pct": 99.85,
+      "faithfulness_pct": 90.61,
+      "task_success_rate_pct": 96.15,
       "sql_retries_triggered": 0,
       "p95_latency_sec": 22.15,
-      "cost_per_successful_task_usd": 0.02736,
+      "cost_per_task_usd": 0.0221,
+      "cost_per_successful_task_usd": 0.02299,
       "total_eval_cost_usd": 0.57465
     },
     {
       "config": "C_sql_guard_retry",
       "n_tasks": 26,
-      "n_success": 18,
-      "sql_execution_accuracy_pct": 80.0,
+      "n_success": 24,
+      "sql_execution_accuracy_pct": 100.0,
       "business_metric_accuracy_pct": 100.0,
-      "rc_precision_pct": 83.33,
-      "rc_recall_pct": 83.33,
-      "rc_f1_pct": 83.33,
+      "rc_precision_pct": 66.67,
+      "rc_recall_pct": 66.67,
+      "rc_f1_pct": 66.67,
       "abstention_accuracy_pct": 100.0,
-      "numerical_accuracy_pct": 95.41,
-      "faithfulness_pct": 87.24,
-      "task_success_rate_pct": 69.23,
+      "numerical_accuracy_pct": 100.0,
+      "faithfulness_pct": 90.69,
+      "task_success_rate_pct": 92.31,
       "sql_retries_triggered": 0,
       "p95_latency_sec": 20.34,
-      "cost_per_successful_task_usd": 0.03117,
+      "cost_per_task_usd": 0.02158,
+      "cost_per_successful_task_usd": 0.02338,
       "total_eval_cost_usd": 0.56101
     },
     {
       "config": "D_full_gated_agent",
       "n_tasks": 26,
-      "n_success": 25,
+      "n_success": 26,
       "sql_execution_accuracy_pct": 100.0,
       "business_metric_accuracy_pct": 100.0,
       "rc_precision_pct": 100.0,
       "rc_recall_pct": 91.67,
       "rc_f1_pct": 94.45,
       "abstention_accuracy_pct": 100.0,
-      "numerical_accuracy_pct": 98.78,
-      "faithfulness_pct": 89.6,
-      "task_success_rate_pct": 96.15,
+      "numerical_accuracy_pct": 100.0,
+      "faithfulness_pct": 90.14,
+      "task_success_rate_pct": 100.0,
       "sql_retries_triggered": 0,
       "p95_latency_sec": 11.99,
-      "cost_per_successful_task_usd": 0.01667,
+      "cost_per_task_usd": 0.01603,
+      "cost_per_successful_task_usd": 0.01603,
       "total_eval_cost_usd": 0.41679
     },
     {
@@ -322,11 +349,12 @@
       "rc_recall_pct": 91.67,
       "rc_f1_pct": 94.45,
       "abstention_accuracy_pct": 100.0,
-      "numerical_accuracy_pct": 99.18,
-      "faithfulness_pct": 90.14,
+      "numerical_accuracy_pct": 100.0,
+      "faithfulness_pct": 90.06,
       "task_success_rate_pct": 100.0,
       "sql_retries_triggered": 1,
       "p95_latency_sec": 10.6,
+      "cost_per_task_usd": 0.00901,
       "cost_per_successful_task_usd": 0.00901,
       "total_eval_cost_usd": 0.23432
     }
@@ -360,7 +388,8 @@
           "sql_and_attribution (sequential, 0.012s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.46s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_02_REFUND_RATE_HB",
@@ -389,7 +418,8 @@
           "sql_and_attribution (sequential, 0.017s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.43s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_03_REALIZED_MARGIN",
@@ -418,7 +448,8 @@
           "sql_and_attribution (sequential, 0.023s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.58s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_04_AOV_SOUTH",
@@ -447,7 +478,8 @@
           "sql_and_attribution (sequential, 0.021s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.25s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_05_DELAY_RATE_EC",
@@ -476,7 +508,8 @@
           "sql_and_attribution (sequential, 0.02s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.44s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_06_DISCOUNT_RATE",
@@ -505,7 +538,8 @@
           "sql_and_attribution (sequential, 0.01s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.28s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_07_SESSION_CVR_MINI",
@@ -520,8 +554,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.875,
-        "faithfulness": 0.6562,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.75,
         "task_success": true,
         "latency_sec": 7.743,
         "cost_usd": 0.01494,
@@ -534,7 +568,8 @@
           "sql_and_attribution (sequential, 0.016s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.37s) -> causes=0",
           "verify_evidence -> num_acc=0.88, faith=0.66"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_08_PDP_ETA_EC_HA",
@@ -563,7 +598,8 @@
           "sql_and_attribution (sequential, 0.011s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.37s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_01_TOP3_CAT_GMV",
@@ -592,7 +628,8 @@
           "sql_and_attribution (sequential, 0.015s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.30s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_02_WOW_EC_CAT",
@@ -607,8 +644,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.9231,
-        "faithfulness": 0.9007,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9583,
         "task_success": true,
         "latency_sec": 9.112,
         "cost_usd": 0.019722,
@@ -621,7 +658,8 @@
           "sql_and_attribution (sequential, 0.016s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.41s) -> causes=0",
           "verify_evidence -> num_acc=0.92, faith=0.90"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_03_MERCHANT_REFUND",
@@ -636,8 +674,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.8571,
-        "faithfulness": 0.7262,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.8333,
         "task_success": false,
         "latency_sec": 9.485,
         "cost_usd": 0.018183,
@@ -650,7 +688,8 @@
           "sql_and_attribution (sequential, 0.016s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.07s) -> causes=0",
           "verify_evidence -> num_acc=0.86, faith=0.73"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_04_FUNNEL_DEVICE",
@@ -665,9 +704,9 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.8125,
-        "faithfulness": 0.8594,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
+        "task_success": true,
         "latency_sec": 8.63,
         "cost_usd": 0.015057,
         "sql_retries_used": 0,
@@ -679,7 +718,8 @@
           "sql_and_attribution (sequential, 0.012s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.81s) -> causes=0",
           "verify_evidence -> num_acc=0.81, faith=0.86"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_05_CITY_TIER_GMV",
@@ -708,7 +748,8 @@
           "sql_and_attribution (sequential, 0.018s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.05s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_06_CHANNEL_MARGIN",
@@ -723,8 +764,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.9375,
-        "faithfulness": 0.9115,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9583,
         "task_success": true,
         "latency_sec": 9.367,
         "cost_usd": 0.02094,
@@ -737,7 +778,8 @@
           "sql_and_attribution (sequential, 0.018s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.22s) -> causes=0",
           "verify_evidence -> num_acc=0.94, faith=0.91"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_01_EAST_CHINA_GMV",
@@ -757,8 +799,8 @@
             "value": "智能家电"
           }
         ],
-        "numerical_accuracy": 0.9231,
-        "faithfulness": 0.8798,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9375,
         "task_success": false,
         "latency_sec": 20.5,
         "cost_usd": 0.063306,
@@ -771,7 +813,8 @@
           "sql_and_attribution (sequential, 0.044s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.96s) -> causes=1",
           "verify_evidence -> num_acc=0.92, faith=0.88"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_02_SOUTH_CHINA_AOV",
@@ -813,7 +856,8 @@
           "sql_and_attribution (sequential, 0.029s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.90s) -> causes=3",
           "verify_evidence -> num_acc=1.00, faith=0.97"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_03_NORTH_CHINA_REFUND",
@@ -837,8 +881,8 @@
             "value": "数码3C"
           }
         ],
-        "numerical_accuracy": 0.9375,
-        "faithfulness": 0.9031,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.95,
         "task_success": true,
         "latency_sec": 14.148,
         "cost_usd": 0.04077,
@@ -851,7 +895,8 @@
           "sql_and_attribution (sequential, 0.027s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.50s) -> causes=2",
           "verify_evidence -> num_acc=0.94, faith=0.90"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_04_MINIPROGRAM_CVR",
@@ -875,8 +920,8 @@
             "value": "服饰鞋包"
           }
         ],
-        "numerical_accuracy": 0.9565,
-        "faithfulness": 0.9674,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
         "task_success": true,
         "latency_sec": 16.594,
         "cost_usd": 0.048447,
@@ -889,7 +934,8 @@
           "sql_and_attribution (sequential, 0.044s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.00s) -> causes=2",
           "verify_evidence -> num_acc=0.96, faith=0.97"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_05_SOUTHWEST_MARGIN",
@@ -913,8 +959,8 @@
             "value": "社交裂变"
           }
         ],
-        "numerical_accuracy": 0.8421,
-        "faithfulness": 0.8459,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9643,
         "task_success": false,
         "latency_sec": 16.124,
         "cost_usd": 0.048027,
@@ -927,7 +973,8 @@
           "sql_and_attribution (sequential, 0.032s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 6.35s) -> causes=2",
           "verify_evidence -> num_acc=0.84, faith=0.85"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_06_TRUE_SIMPSON",
@@ -938,9 +985,9 @@
         "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
-        "rc_precision": 0.0,
-        "rc_recall": 0.0,
-        "rc_f1": 0.0,
+        "rc_precision": 1.0,
+        "rc_recall": 1.0,
+        "rc_f1": 1.0,
         "predicted_root_causes": [
           {
             "dimension": "user_segment",
@@ -953,7 +1000,7 @@
         ],
         "numerical_accuracy": 1.0,
         "faithfulness": 1.0,
-        "task_success": false,
+        "task_success": true,
         "latency_sec": 21.528,
         "cost_usd": 0.068946,
         "sql_retries_used": 0,
@@ -965,7 +1012,8 @@
           "sql_and_attribution (sequential, 0.04s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.76s) -> causes=2",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "OOS_01_XHS_AD_ROI",
@@ -1170,7 +1218,8 @@
           "sql_and_attribution (sequential, 0.017s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.50s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_02_REFUND_RATE_HB",
@@ -1199,7 +1248,8 @@
           "sql_and_attribution (sequential, 0.011s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.38s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_03_REALIZED_MARGIN",
@@ -1228,7 +1278,8 @@
           "sql_and_attribution (sequential, 0.027s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.51s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_04_AOV_SOUTH",
@@ -1257,7 +1308,8 @@
           "sql_and_attribution (sequential, 0.024s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.90s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_05_DELAY_RATE_EC",
@@ -1272,9 +1324,9 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.75,
-        "faithfulness": 0.5625,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.75,
+        "task_success": true,
         "latency_sec": 8.188,
         "cost_usd": 0.016881,
         "sql_retries_used": 0,
@@ -1286,7 +1338,8 @@
           "sql_and_attribution (sequential, 0.029s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.25s) -> causes=0",
           "verify_evidence -> num_acc=0.75, faith=0.56"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_06_DISCOUNT_RATE",
@@ -1315,7 +1368,8 @@
           "sql_and_attribution (sequential, 0.019s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.05s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_07_SESSION_CVR_MINI",
@@ -1344,7 +1398,8 @@
           "sql_and_attribution (sequential, 0.012s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 2.89s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_08_PDP_ETA_EC_HA",
@@ -1373,7 +1428,8 @@
           "sql_and_attribution (sequential, 0.018s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.09s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_01_TOP3_CAT_GMV",
@@ -1402,7 +1458,8 @@
           "sql_and_attribution (sequential, 0.019s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.00s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_02_WOW_EC_CAT",
@@ -1417,8 +1474,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.9167,
-        "faithfulness": 0.8959,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9583,
         "task_success": true,
         "latency_sec": 6.186,
         "cost_usd": 0.017898,
@@ -1431,7 +1488,8 @@
           "sql_and_attribution (sequential, 0.019s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.63s) -> causes=0",
           "verify_evidence -> num_acc=0.92, faith=0.90"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_03_MERCHANT_REFUND",
@@ -1446,8 +1504,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.8889,
-        "faithfulness": 0.75,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.8333,
         "task_success": true,
         "latency_sec": 8.517,
         "cost_usd": 0.021075,
@@ -1460,7 +1518,8 @@
           "sql_and_attribution (sequential, 0.03s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.92s) -> causes=0",
           "verify_evidence -> num_acc=0.89, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_04_FUNNEL_DEVICE",
@@ -1489,7 +1548,8 @@
           "sql_and_attribution (sequential, 0.012s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.88s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_05_CITY_TIER_GMV",
@@ -1518,7 +1578,8 @@
           "sql_and_attribution (sequential, 0.014s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.45s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_06_CHANNEL_MARGIN",
@@ -1533,8 +1594,8 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.9231,
-        "faithfulness": 0.9007,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9583,
         "task_success": true,
         "latency_sec": 8.352,
         "cost_usd": 0.020307,
@@ -1547,7 +1608,8 @@
           "sql_and_attribution (sequential, 0.038s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.17s) -> causes=0",
           "verify_evidence -> num_acc=0.92, faith=0.90"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_01_EAST_CHINA_GMV",
@@ -1555,7 +1617,7 @@
         "query": "为什么上周华东地区的 GMV 下降了？主要是由哪个品类造成的？下单前和下单后机制有什么区别？",
         "sql_executed": "WITH oc AS (\n    -- 订单×品类粒度（避免多商品订单造成重复计数）\n    SELECT\n        o.order_id,\n        o.week_num,\n        o.order_status,\n        o.shipping_delay_hours,\n        o.is_complaint,\n        oi.category,\n        SUM(oi.item_gmv) AS cat_gmv\n    FROM fact_orders o\n    JOIN fact_order_items oi ON o.order_id = oi.order_id\n    WHERE o.region = '华东'\n      AND o.week_num IN (15, 16)\n    GROUP BY o.order_id, o.week_num, o.order_status, o.shipping_delay_hours, o.is_complaint, oi.category\n),\ngmv AS (\n    -- 有效GMV：仅 completed / paid，使用 item_gmv（来源于 net_gmv 口径订单）\n    SELECT\n        category,\n        SUM(CASE WHEN week_num = 15 THEN cat_gmv ELSE 0 END) AS gmv_w15,\n        SUM(CASE WHEN week_num = 16 THEN cat_gmv ELSE 0 END) AS gmv_w16,\n        COUNT(DISTINCT CASE WHEN week_num = 15 THEN order_id END) AS orders_w15,\n        COUNT(DISTINCT CASE WHEN week_num = 16 THEN order_id END) AS orders_w16\n    FROM oc\n    WHERE order_status IN ('completed', 'paid')\n    GROUP BY category\n),\npost AS (\n    -- 下单后伴随症状：发货延迟、客诉率、退款率\n    SELECT\n        category,\n        AVG(CASE WHEN week_num = 15 THEN shipping_delay_hours END) AS delay_h_w15,\n        AVG(CASE WHEN week_num = 16 THEN shipping_delay_hours END) AS delay_h_w16,\n        AVG(CASE WHEN week_num = 15 THEN CAST(is_complaint AS INTEGER) END) AS complaint_rate_w15,\n        AVG(CASE WHEN week_num = 16 THEN CAST(is_complaint AS INTEGER) END) AS complaint_rate_w16,\n        AVG(CASE WHEN week_num = 15 THEN CASE WHEN order_status = 'refunded' THEN 1.0 ELSE 0.0 END END) AS refund_rate_w15,\n        AVG(CASE WHEN week_num = 16 THEN CASE WHEN order_status = 'refunded' THEN 1.0 ELSE 0.0 END END) AS refund_rate_w16\n    FROM oc\n    GROUP BY category\n),\npre AS (\n    -- 下单前用户可见指标：承诺送达天数、漏斗转化\n    SELECT\n        category,\n        AVG(CASE WHEN week_num = 15 THEN pdp_eta_days END) AS pdp_eta_w15,\n        AVG(CASE WHEN week_num = 16 THEN pdp_eta_days END) AS pdp_eta_w16,\n        SUM(CASE WHEN week_num = 15 THEN clicked_cnt ELSE 0 END) * 1.0\n            / NULLIF(SUM(CASE WHEN week_num = 15 THEN exposed_cnt ELSE 0 END), 0) AS ctr_w15,\n        SUM(CASE WHEN week_num = 16 THEN clicked_cnt ELSE 0 END) * 1.0\n            / NULLIF(SUM(CASE WHEN week_num = 16 THEN exposed_cnt ELSE 0 END), 0) AS ctr_w16,\n        SUM(CASE WHEN week_num = 15 THEN cart_add_cnt ELSE 0 END) * 1.0\n            / NULLIF(SUM(CASE WHEN week_num = 15 THEN pdp_view_cnt ELSE 0 END), 0) AS cart_rate_w15,\n        SUM(CASE WHEN week_num = 16 THEN cart_add_cnt ELSE 0 END) * 1.0\n            / NULLIF(SUM(CASE WHEN week_num = 16 THEN pdp_view_cnt ELSE 0 END), 0) AS cart_rate_w16,\n        AVG(CASE WHEN week_num = 15 THEN CAST(is_converted AS INTEGER) END) AS cvr_w15,\n        AVG(CASE WHEN week_num = 16 THEN CAST(is_converted AS INTEGER) END) AS cvr_w16,\n        COUNT(CASE WHEN week_num = 15 THEN 1 END) AS sessions_w15,\n        COUNT(CASE WHEN week_num = 16 THEN 1 END) AS sessions_w16\n    FROM fact_sessions\n    WHERE region = '华东'\n      AND week_num IN (15, 16)\n    GROUP BY category\n)\nSELECT\n    g.category,\n    g.gmv_w15,\n    g.gmv_w16,\n    g.gmv_w16 - g.gmv_w15 AS gmv_delta,\n    (g.gmv_w16 - g.gmv_w15) / NULLIF(g.gmv_w15, 0) AS gmv_wow_pct,\n    (g.gmv_w16 - g.gmv_w15) / NULLIF(SUM(g.gmv_w16 - g.gmv_w15) OVER (), 0) AS contribution_to_total_delta,\n    -- 下单前机制\n    p.sessions_w15, p.sessions_w16,\n    p.ctr_w15, p.ctr_w16,\n    p.cart_rate_w15, p.cart_rate_w16,\n    p.cvr_w15, p.cvr_w16,\n    p.cvr_w16 - p.cvr_w15 AS cvr_delta,\n    p.pdp_eta_w15, p.pdp_eta_w16,\n    p.pdp_eta_w16 - p.pdp_eta_w15 AS pdp_eta_delta_days,\n    -- 下单后伴随症状\n    g.orders_w15, g.orders_w16,\n    q.delay_h_w15, q.delay_h_w16,\n    q.delay_h_w16 - q.delay_h_w15 AS delay_h_delta,\n    q.complaint_rate_w15, q.complaint_rate_w16,\n    q.refund_rate_w15, q.refund_rate_w16\nFROM gmv g\nLEFT JOIN pre p ON g.category = p.category\nLEFT JOIN post q ON g.category = q.category\nORDER BY gmv_delta ASC",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
         "rc_precision": 1.0,
@@ -1567,9 +1629,9 @@
             "value": "智能家电"
           }
         ],
-        "numerical_accuracy": 0.8929,
-        "faithfulness": 0.878,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9583,
+        "task_success": true,
         "latency_sec": 23.007,
         "cost_usd": 0.072249,
         "sql_retries_used": 0,
@@ -1581,7 +1643,8 @@
           "sql_and_attribution (sequential, 0.022s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.14s) -> causes=1",
           "verify_evidence -> num_acc=0.89, faith=0.88"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_02_SOUTH_CHINA_AOV",
@@ -1619,7 +1682,8 @@
           "sql_and_attribution (sequential, 0.051s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.37s) -> causes=2",
           "verify_evidence -> num_acc=1.00, faith=0.97"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_03_NORTH_CHINA_REFUND",
@@ -1643,9 +1707,9 @@
             "value": "数码3C"
           }
         ],
-        "numerical_accuracy": 0.7143,
-        "faithfulness": 0.7357,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.95,
+        "task_success": true,
         "latency_sec": 14.371,
         "cost_usd": 0.047571,
         "sql_retries_used": 0,
@@ -1657,7 +1721,8 @@
           "sql_and_attribution (sequential, 0.041s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.97s) -> causes=2",
           "verify_evidence -> num_acc=0.71, faith=0.74"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_04_MINIPROGRAM_CVR",
@@ -1699,7 +1764,8 @@
           "sql_and_attribution (sequential, 0.052s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.75s) -> causes=3",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_05_SOUTHWEST_MARGIN",
@@ -1707,7 +1773,7 @@
         "query": "第11周西南地区GMV暴涨但毛利率为什么大幅下滑？请定位具体品类和渠道。",
         "sql_executed": "WITH base AS (\n    SELECT\n        o.week_num,\n        i.category,\n        o.channel,\n        SUM(i.item_gmv)                  AS gmv,\n        SUM(i.item_gmv - i.item_cost)    AS gross_profit,\n        COUNT(DISTINCT o.order_id)       AS orders\n    FROM fact_orders o\n    JOIN fact_order_items i ON o.order_id = i.order_id\n    WHERE o.region = '西南'\n      AND o.week_num IN (10, 11)\n      AND o.order_status IN ('completed', 'paid')\n    GROUP BY o.week_num, i.category, o.channel\n),\npivoted AS (\n    SELECT\n        category,\n        channel,\n        COALESCE(SUM(CASE WHEN week_num = 10 THEN gmv END), 0)          AS gmv_w10,\n        COALESCE(SUM(CASE WHEN week_num = 11 THEN gmv END), 0)          AS gmv_w11,\n        COALESCE(SUM(CASE WHEN week_num = 10 THEN gross_profit END), 0) AS gp_w10,\n        COALESCE(SUM(CASE WHEN week_num = 11 THEN gross_profit END), 0) AS gp_w11,\n        COALESCE(SUM(CASE WHEN week_num = 10 THEN orders END), 0)       AS orders_w10,\n        COALESCE(SUM(CASE WHEN week_num = 11 THEN orders END), 0)       AS orders_w11\n    FROM base\n    GROUP BY category, channel\n)\nSELECT\n    category,\n    channel,\n    gmv_w10,\n    gmv_w11,\n    (gmv_w11 - gmv_w10) * 1.0 / NULLIF(gmv_w10, 0)                      AS gmv_wow_pct,\n    orders_w10,\n    orders_w11,\n    gp_w10 * 1.0 / NULLIF(gmv_w10, 0)                                   AS margin_w10,\n    gp_w11 * 1.0 / NULLIF(gmv_w11, 0)                                   AS margin_w11,\n    (gp_w11 * 1.0 / NULLIF(gmv_w11, 0)) - (gp_w10 * 1.0 / NULLIF(gmv_w10, 0)) AS margin_delta_pp,\n    gp_w11 - gp_w10                                                     AS gp_delta,\n    -- 毛利率压缩造成的毛利损失：第11周GMV按第10周毛利率应得毛利 - 实际毛利\n    gmv_w11 * (gp_w10 * 1.0 / NULLIF(gmv_w10, 0)) - gp_w11              AS gp_loss_from_margin_compression,\n    gmv_w11 * 1.0 / NULLIF(SUM(gmv_w11) OVER (), 0)                     AS gmv_share_w11,\n    gmv_w10 * 1.0 / NULLIF(SUM(gmv_w10) OVER (), 0)                     AS gmv_share_w10,\n    SUM(gp_w10) OVER () * 1.0 / NULLIF(SUM(gmv_w10) OVER (), 0)         AS total_margin_w10,\n    SUM(gp_w11) OVER () * 1.0 / NULLIF(SUM(gmv_w11) OVER (), 0)         AS total_margin_w11\nFROM pivoted\nWHERE gmv_w11 > 0\nORDER BY gp_loss_from_margin_compression DESC NULLS LAST\nLIMIT 20",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
         "rc_precision": 1.0,
@@ -1723,9 +1789,9 @@
             "value": "社交裂变"
           }
         ],
-        "numerical_accuracy": 0.7857,
-        "faithfulness": 0.7976,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9583,
+        "task_success": true,
         "latency_sec": 15.105,
         "cost_usd": 0.055542,
         "sql_retries_used": 0,
@@ -1737,7 +1803,8 @@
           "sql_and_attribution (sequential, 0.024s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.66s) -> causes=2",
           "verify_evidence -> num_acc=0.79, faith=0.80"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_06_TRUE_SIMPSON",
@@ -1745,12 +1812,12 @@
         "query": "第10周全站整体转化率相比第9周上涨了，这是不是真实的转化提升？请检查是否存在辛普森悖论。",
         "sql_executed": "WITH base AS (\n    SELECT week_num, 'user_segment' AS dim, user_segment AS seg,\n           COUNT(DISTINCT user_id) AS uv,\n           COUNT(DISTINCT CASE WHEN is_converted = 1 THEN user_id END) AS cu\n    FROM fact_sessions\n    WHERE week_num IN (9, 10)\n    GROUP BY week_num, user_segment\n    UNION ALL\n    SELECT week_num, 'channel' AS dim, channel AS seg,\n           COUNT(DISTINCT user_id) AS uv,\n           COUNT(DISTINCT CASE WHEN is_converted = 1 THEN user_id END) AS cu\n    FROM fact_sessions\n    WHERE week_num IN (9, 10)\n    GROUP BY week_num, channel\n),\npivoted AS (\n    SELECT dim, seg,\n           SUM(CASE WHEN week_num = 9  THEN uv END) AS uv_w9,\n           SUM(CASE WHEN week_num = 9  THEN cu END) AS cu_w9,\n           SUM(CASE WHEN week_num = 10 THEN uv END) AS uv_w10,\n           SUM(CASE WHEN week_num = 10 THEN cu END) AS cu_w10\n    FROM base\n    GROUP BY dim, seg\n),\ncalc AS (\n    SELECT dim, seg, uv_w9, cu_w9, uv_w10, cu_w10,\n           cu_w9  * 1.0 / NULLIF(uv_w9, 0)  AS cvr_w9,\n           cu_w10 * 1.0 / NULLIF(uv_w10, 0) AS cvr_w10,\n           uv_w9  * 1.0 / NULLIF(SUM(uv_w9)  OVER (PARTITION BY dim), 0) AS share_w9,\n           uv_w10 * 1.0 / NULLIF(SUM(uv_w10) OVER (PARTITION BY dim), 0) AS share_w10,\n           SUM(cu_w9)  OVER (PARTITION BY dim) * 1.0 / NULLIF(SUM(uv_w9)  OVER (PARTITION BY dim), 0) AS overall_cvr_w9,\n           SUM(cu_w10) OVER (PARTITION BY dim) * 1.0 / NULLIF(SUM(uv_w10) OVER (PARTITION BY dim), 0) AS overall_cvr_w10\n    FROM pivoted\n),\ndetail AS (\n    SELECT dim, seg,\n           uv_w9, uv_w10,\n           ROUND(share_w9, 4)  AS share_w9,\n           ROUND(share_w10, 4) AS share_w10,\n           ROUND(cvr_w9, 4)    AS cvr_w9,\n           ROUND(cvr_w10, 4)   AS cvr_w10,\n           ROUND(cvr_w10 - cvr_w9, 4) AS cvr_delta,\n           -- 对称(中点)分解: 费率效应 + 结构效应 = 大盘CVR变化(零残差)\n           ROUND((share_w9 + share_w10) / 2 * (cvr_w10 - cvr_w9), 5) AS rate_effect,\n           ROUND((share_w10 - share_w9) * (cvr_w9 + cvr_w10) / 2, 5) AS mix_effect,\n           ROUND(overall_cvr_w9, 4)  AS overall_cvr_w9,\n           ROUND(overall_cvr_w10, 4) AS overall_cvr_w10,\n           ROUND(overall_cvr_w10 - overall_cvr_w9, 5) AS overall_delta,\n           CASE WHEN cvr_w10 < cvr_w9 THEN 1 ELSE 0 END AS seg_declined\n    FROM calc\n)\nSELECT dim, seg, uv_w9, uv_w10, share_w9, share_w10, cvr_w9, cvr_w10, cvr_delta,\n       rate_effect, mix_effect,\n       overall_cvr_w9, overall_cvr_w10, overall_delta,\n       SUM(rate_effect) OVER (PARTITION BY dim) AS total_rate_effect,\n       SUM(mix_effect)  OVER (PARTITION BY dim) AS total_mix_effect,\n       SUM(seg_declined) OVER (PARTITION BY dim) AS declined_seg_cnt,\n       COUNT(*) OVER (PARTITION BY dim) AS total_seg_cnt,\n       CASE\n           WHEN overall_delta > 0\n                AND SUM(seg_declined) OVER (PARTITION BY dim) = COUNT(*) OVER (PARTITION BY dim)\n                THEN '疑似辛普森悖论: 大盘上涨但所有细分均下跌, 由结构拉升'\n           WHEN overall_delta > 0\n                AND SUM(mix_effect) OVER (PARTITION BY dim) > SUM(rate_effect) OVER (PARTITION BY dim)\n                THEN '结构效应主导: 上涨主要来自人群占比变化, 非真实转化提升'\n           WHEN overall_delta > 0 THEN '费率效应主导: 转化提升相对真实'\n           ELSE '大盘未上涨'\n       END AS conclusion\nFROM detail\nORDER BY dim, seg",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
-        "rc_precision": 1.0,
-        "rc_recall": 1.0,
-        "rc_f1": 1.0,
+        "rc_precision": 0.0,
+        "rc_recall": 0.0,
+        "rc_f1": 0.0,
         "predicted_root_causes": [
           {
             "dimension": "user_segment",
@@ -1779,6 +1846,9 @@
           "sql_and_attribution (sequential, 0.033s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.46s) -> causes=3",
           "verify_evidence -> num_acc=0.96, faith=0.97"
+        ],
+        "unverified_numbers": [
+          "68%（证据中没有这个数）"
         ]
       },
       {
@@ -1984,7 +2054,8 @@
           "sql_and_attribution (sequential, 0.048s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.29s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_02_REFUND_RATE_HB",
@@ -2013,7 +2084,8 @@
           "sql_and_attribution (sequential, 0.038s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.40s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_03_REALIZED_MARGIN",
@@ -2042,7 +2114,8 @@
           "sql_and_attribution (sequential, 0.042s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.63s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_04_AOV_SOUTH",
@@ -2071,7 +2144,8 @@
           "sql_and_attribution (sequential, 0.049s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.48s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_05_DELAY_RATE_EC",
@@ -2086,9 +2160,9 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.75,
-        "faithfulness": 0.5625,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.75,
+        "task_success": true,
         "latency_sec": 9.362,
         "cost_usd": 0.015825,
         "sql_retries_used": 0,
@@ -2100,7 +2174,8 @@
           "sql_and_attribution (sequential, 0.021s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 6.05s) -> causes=0",
           "verify_evidence -> num_acc=0.75, faith=0.56"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_06_DISCOUNT_RATE",
@@ -2115,9 +2190,9 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.5,
-        "faithfulness": 0.375,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.75,
+        "task_success": true,
         "latency_sec": 5.441,
         "cost_usd": 0.011694,
         "sql_retries_used": 0,
@@ -2129,7 +2204,8 @@
           "sql_and_attribution (sequential, 0.019s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.69s) -> causes=0",
           "verify_evidence -> num_acc=0.50, faith=0.38"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_07_SESSION_CVR_MINI",
@@ -2158,7 +2234,8 @@
           "sql_and_attribution (sequential, 0.025s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.53s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_08_PDP_ETA_EC_HA",
@@ -2187,7 +2264,8 @@
           "sql_and_attribution (sequential, 0.028s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.52s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_01_TOP3_CAT_GMV",
@@ -2202,9 +2280,9 @@
         "rc_recall": null,
         "rc_f1": null,
         "predicted_root_causes": [],
-        "numerical_accuracy": 0.75,
-        "faithfulness": 0.8125,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
+        "task_success": true,
         "latency_sec": 4.585,
         "cost_usd": 0.011187,
         "sql_retries_used": 0,
@@ -2216,7 +2294,8 @@
           "sql_and_attribution (sequential, 0.016s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.17s) -> causes=0",
           "verify_evidence -> num_acc=0.75, faith=0.81"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_02_WOW_EC_CAT",
@@ -2245,7 +2324,8 @@
           "sql_and_attribution (sequential, 0.024s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.92s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_03_MERCHANT_REFUND",
@@ -2274,7 +2354,8 @@
           "sql_and_attribution (sequential, 0.038s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.84s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.83"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_04_FUNNEL_DEVICE",
@@ -2303,7 +2384,8 @@
           "sql_and_attribution (sequential, 0.03s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.03s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_05_CITY_TIER_GMV",
@@ -2332,7 +2414,8 @@
           "sql_and_attribution (sequential, 0.028s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.65s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_06_CHANNEL_MARGIN",
@@ -2361,7 +2444,8 @@
           "sql_and_attribution (sequential, 0.021s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.28s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_01_EAST_CHINA_GMV",
@@ -2369,7 +2453,7 @@
         "query": "为什么上周华东地区的 GMV 下降了？主要是由哪个品类造成的？下单前和下单后机制有什么区别？",
         "sql_executed": "WITH gmv AS (SELECT oi.category, SUM(CASE WHEN o.week_num = 15 THEN oi.item_gmv END) AS gmv_w15, SUM(CASE WHEN o.week_num = 16 THEN oi.item_gmv END) AS gmv_w16 FROM fact_orders AS o JOIN fact_order_items AS oi ON o.order_id = oi.order_id WHERE o.region = '华东' AND o.week_num IN (15, 16) AND o.order_status IN ('completed', 'paid') GROUP BY oi.category), pre_order AS (SELECT category, AVG(pdp_eta_days) /* 下单前：用户可见的承诺送达天数与漏斗转化 */ FILTER(WHERE week_num = 15) AS pdp_eta_w15, AVG(pdp_eta_days) FILTER(WHERE week_num = 16) AS pdp_eta_w16, SUM(cart_add_cnt) FILTER(WHERE week_num = 15) * 1.0 / NULLIF(SUM(pdp_view_cnt) FILTER(WHERE week_num = 15), 0) AS cart_rate_w15, SUM(cart_add_cnt) FILTER(WHERE week_num = 16) * 1.0 / NULLIF(SUM(pdp_view_cnt) FILTER(WHERE week_num = 16), 0) AS cart_rate_w16, SUM(CAST(is_converted AS INT)) FILTER(WHERE week_num = 15) * 1.0 / NULLIF(COUNT(*) FILTER(WHERE week_num = 15), 0) AS cvr_w15, SUM(CAST(is_converted AS INT)) FILTER(WHERE week_num = 16) * 1.0 / NULLIF(COUNT(*) FILTER(WHERE week_num = 16), 0) AS cvr_w16 FROM fact_sessions WHERE region = '华东' AND week_num IN (15, 16) GROUP BY category), order_cat AS (SELECT DISTINCT o.order_id, oi.category, o.week_num, o.order_status, o.shipping_delay_hours, o.is_complaint FROM fact_orders AS o JOIN fact_order_items AS oi ON o.order_id = oi.order_id WHERE o.region = '华东' AND o.week_num IN (15, 16)), post_order AS (SELECT category, AVG(shipping_delay_hours) /* 下单后：履约延迟、客诉、退款（伴随症状） */ FILTER(WHERE week_num = 15) AS ship_delay_w15, AVG(shipping_delay_hours) FILTER(WHERE week_num = 16) AS ship_delay_w16, AVG(CAST(is_complaint AS INT)) FILTER(WHERE week_num = 15) AS complaint_rate_w15, AVG(CAST(is_complaint AS INT)) FILTER(WHERE week_num = 16) AS complaint_rate_w16, AVG(CASE WHEN order_status = 'refunded' THEN 1.0 ELSE 0.0 END) FILTER(WHERE week_num = 15) AS refund_rate_w15, AVG(CASE WHEN order_status = 'refunded' THEN 1.0 ELSE 0.0 END) FILTER(WHERE week_num = 16) AS refund_rate_w16 FROM order_cat GROUP BY category) SELECT g.category, ROUND(g.gmv_w15, 2) AS gmv_w15, ROUND(g.gmv_w16, 2) AS gmv_w16, ROUND(g.gmv_w16 - g.gmv_w15, 2) AS gmv_delta, ROUND((g.gmv_w16 - g.gmv_w15) / NULLIF(g.gmv_w15, 0), 4) AS gmv_wow_pct, ROUND((g.gmv_w16 - g.gmv_w15) / NULLIF(SUM(g.gmv_w16 - g.gmv_w15) OVER (), 0), 4) AS contribution_to_total_delta, ROUND(p.pdp_eta_w15, 2) AS pdp_eta_w15 /* 下单前机制 */, ROUND(p.pdp_eta_w16, 2) AS pdp_eta_w16, ROUND(p.cart_rate_w15, 4) AS cart_rate_w15, ROUND(p.cart_rate_w16, 4) AS cart_rate_w16, ROUND(p.cvr_w15, 4) AS cvr_w15, ROUND(p.cvr_w16, 4) AS cvr_w16, ROUND(po.ship_delay_w15, 2) AS ship_delay_hours_w15 /* 下单后机制 */, ROUND(po.ship_delay_w16, 2) AS ship_delay_hours_w16, ROUND(po.complaint_rate_w15, 4) AS complaint_rate_w15, ROUND(po.complaint_rate_w16, 4) AS complaint_rate_w16, ROUND(po.refund_rate_w15, 4) AS refund_rate_w15, ROUND(po.refund_rate_w16, 4) AS refund_rate_w16 FROM gmv AS g LEFT JOIN pre_order AS p ON g.category = p.category LEFT JOIN post_order AS po ON g.category = po.category ORDER BY gmv_delta ASC LIMIT 200",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
         "rc_precision": 1.0,
@@ -2383,7 +2467,7 @@
         ],
         "numerical_accuracy": 1.0,
         "faithfulness": 0.9375,
-        "task_success": false,
+        "task_success": true,
         "latency_sec": 21.641,
         "cost_usd": 0.063945,
         "sql_retries_used": 0,
@@ -2395,7 +2479,8 @@
           "sql_and_attribution (sequential, 0.03s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.29s) -> causes=1",
           "verify_evidence -> num_acc=1.00, faith=0.94"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_02_SOUTH_CHINA_AOV",
@@ -2437,7 +2522,8 @@
           "sql_and_attribution (sequential, 0.041s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 6.07s) -> causes=3",
           "verify_evidence -> num_acc=1.00, faith=0.97"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_03_NORTH_CHINA_REFUND",
@@ -2445,7 +2531,7 @@
         "query": "第13周华北地区退款率为什么异常飙升？是哪个品类和具体商家造成的？",
         "sql_executed": "WITH base AS (SELECT DISTINCT o.order_id, o.week_num, o.order_status, o.shipping_delay_hours, oi.category, oi.merchant_id FROM fact_orders AS o JOIN fact_order_items AS oi ON o.order_id = oi.order_id WHERE o.region = '华北' AND o.week_num BETWEEN 9 AND 13), agg AS (SELECT category, merchant_id, SUM(CASE WHEN week_num = 13 AND order_status <> 'cancelled' THEN 1 ELSE 0 END) AS paid_orders_w13, SUM(CASE WHEN week_num = 13 AND order_status = 'refunded' THEN 1 ELSE 0 END) AS refunded_orders_w13, SUM(CASE WHEN week_num BETWEEN 9 AND 12 AND order_status <> 'cancelled' THEN 1 ELSE 0 END) AS paid_orders_base, SUM(CASE WHEN week_num BETWEEN 9 AND 12 AND order_status = 'refunded' THEN 1 ELSE 0 END) AS refunded_orders_base, AVG(CASE WHEN week_num = 13 AND order_status <> 'cancelled' THEN shipping_delay_hours END) AS avg_delay_hours_w13, AVG(CASE WHEN week_num BETWEEN 9 AND 12 AND order_status <> 'cancelled' THEN shipping_delay_hours END) AS avg_delay_hours_base FROM base GROUP BY category, merchant_id), calc AS (SELECT category, merchant_id, paid_orders_w13, refunded_orders_w13, refunded_orders_w13 * 1.0 / NULLIF(paid_orders_w13, 0) AS refund_rate_w13, refunded_orders_base * 1.0 / NULLIF(paid_orders_base, 0) AS refund_rate_base_w9_12, avg_delay_hours_w13, avg_delay_hours_base, refunded_orders_w13 - paid_orders_w13 * COALESCE(refunded_orders_base * 1.0 / NULLIF(paid_orders_base, 0), 0) AS excess_refunds FROM agg WHERE paid_orders_w13 > 0) SELECT category, merchant_id, paid_orders_w13, refunded_orders_w13, ROUND(refund_rate_w13, 4) AS refund_rate_w13, ROUND(refund_rate_base_w9_12, 4) AS refund_rate_base_w9_12, ROUND(refund_rate_w13 - refund_rate_base_w9_12, 4) AS refund_rate_delta, ROUND(excess_refunds, 2) AS excess_refunds, ROUND(excess_refunds * 1.0 / NULLIF(SUM(excess_refunds) OVER (), 0), 4) AS excess_refund_share, ROUND(avg_delay_hours_w13, 2) AS avg_delay_hours_w13, ROUND(avg_delay_hours_base, 2) AS avg_delay_hours_base, CASE WHEN refund_rate_w13 > 0.30 THEN '红牌(>30%)' WHEN refund_rate_w13 > 0.15 THEN '黄牌(>15%)' ELSE '正常' END AS refund_alert_level FROM calc ORDER BY excess_refunds DESC LIMIT 20",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
         "rc_precision": 1.0,
@@ -2461,9 +2547,9 @@
             "value": "数码3C"
           }
         ],
-        "numerical_accuracy": 0.8889,
-        "faithfulness": 0.8667,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.95,
+        "task_success": true,
         "latency_sec": 18.048,
         "cost_usd": 0.057696,
         "sql_retries_used": 0,
@@ -2475,7 +2561,8 @@
           "sql_and_attribution (sequential, 0.04s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.55s) -> causes=2",
           "verify_evidence -> num_acc=0.89, faith=0.87"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_04_MINIPROGRAM_CVR",
@@ -2499,8 +2586,8 @@
             "value": "服饰鞋包"
           }
         ],
-        "numerical_accuracy": 0.9722,
-        "faithfulness": 0.9791,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
         "task_success": true,
         "latency_sec": 20.498,
         "cost_usd": 0.063582,
@@ -2513,7 +2600,8 @@
           "sql_and_attribution (sequential, 0.054s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.60s) -> causes=2",
           "verify_evidence -> num_acc=0.97, faith=0.98"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_05_SOUTHWEST_MARGIN",
@@ -2521,7 +2609,7 @@
         "query": "第11周西南地区GMV暴涨但毛利率为什么大幅下滑？请定位具体品类和渠道。",
         "sql_executed": "WITH base AS (SELECT o.week_num, oi.category, o.channel, SUM(oi.item_gmv) AS gmv, SUM(oi.item_gmv - oi.item_cost) AS gross_profit FROM fact_orders AS o JOIN fact_order_items AS oi ON o.order_id = oi.order_id WHERE o.region = '西南' AND o.week_num IN (10, 11) AND o.order_status IN ('completed', 'paid') GROUP BY o.week_num, oi.category, o.channel), pivoted AS (SELECT category, channel, COALESCE(SUM(CASE WHEN week_num = 10 THEN gmv END), 0) AS gmv_w10, COALESCE(SUM(CASE WHEN week_num = 11 THEN gmv END), 0) AS gmv_w11, COALESCE(SUM(CASE WHEN week_num = 10 THEN gross_profit END), 0) AS gp_w10, COALESCE(SUM(CASE WHEN week_num = 11 THEN gross_profit END), 0) AS gp_w11 FROM base GROUP BY category, channel), totals AS (SELECT SUM(gmv_w10) AS total_gmv_w10, SUM(gmv_w11) AS total_gmv_w11, SUM(gp_w10) * 1.0 / NULLIF(SUM(gmv_w10), 0) AS total_margin_w10, SUM(gp_w11) * 1.0 / NULLIF(SUM(gmv_w11), 0) AS total_margin_w11 FROM pivoted) SELECT p.category, p.channel, p.gmv_w10, p.gmv_w11, p.gmv_w11 - p.gmv_w10 AS gmv_delta, (p.gmv_w11 - p.gmv_w10) * 1.0 / NULLIF(p.gmv_w10, 0) AS gmv_growth_rate, p.gmv_w11 * 1.0 / NULLIF(t.total_gmv_w11, 0) AS gmv_share_w11, p.gp_w10, p.gp_w11, p.gp_w10 * 1.0 / NULLIF(p.gmv_w10, 0) AS margin_rate_w10, p.gp_w11 * 1.0 / NULLIF(p.gmv_w11, 0) AS margin_rate_w11, (p.gp_w11 * 1.0 / NULLIF(p.gmv_w11, 0)) - (p.gp_w10 * 1.0 / NULLIF(p.gmv_w10, 0)) AS margin_rate_change, (p.gp_w11 - p.gmv_w11 * t.total_margin_w10) /* 该切片相对第10周整体毛利率基准对整体毛利率变化的贡献（各切片之和 = 整体毛利率变化） */ * 1.0 / NULLIF(t.total_gmv_w11, 0) AS contribution_to_margin_change, t.total_margin_w10, t.total_margin_w11 FROM pivoted AS p CROSS JOIN totals AS t WHERE p.gmv_w11 > 0 ORDER BY contribution_to_margin_change ASC LIMIT 20",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
         "rc_precision": 1.0,
@@ -2537,9 +2625,9 @@
             "value": "社交裂变"
           }
         ],
-        "numerical_accuracy": 0.9444,
-        "faithfulness": 0.9305,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9722,
+        "task_success": true,
         "latency_sec": 15.34,
         "cost_usd": 0.053151,
         "sql_retries_used": 0,
@@ -2551,7 +2639,8 @@
           "sql_and_attribution (sequential, 0.039s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.26s) -> causes=2",
           "verify_evidence -> num_acc=0.94, faith=0.93"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_06_TRUE_SIMPSON",
@@ -2559,12 +2648,12 @@
         "query": "第10周全站整体转化率相比第9周上涨了，这是不是真实的转化提升？请检查是否存在辛普森悖论。",
         "sql_executed": "WITH base AS (SELECT week_num, 'user_segment' AS dim, user_segment AS dim_value, user_id, is_converted FROM fact_sessions WHERE week_num IN (9, 10) UNION ALL SELECT week_num, 'channel' AS dim, channel AS dim_value, user_id, is_converted FROM fact_sessions WHERE week_num IN (9, 10)), seg AS (SELECT dim, dim_value, COUNT(DISTINCT CASE WHEN week_num = 9 THEN user_id END) AS uv9, COUNT(DISTINCT CASE WHEN week_num = 9 AND is_converted = 1 THEN user_id END) AS buyers9, COUNT(DISTINCT CASE WHEN week_num = 10 THEN user_id END) AS uv10, COUNT(DISTINCT CASE WHEN week_num = 10 AND is_converted = 1 THEN user_id END) AS buyers10 FROM base GROUP BY dim, dim_value), calc AS (SELECT dim, dim_value, uv9, uv10, COALESCE(buyers9 * 1.0 / NULLIF(uv9, 0), 0) AS cvr9, COALESCE(buyers10 * 1.0 / NULLIF(uv10, 0), 0) AS cvr10, uv9 * 1.0 / NULLIF(SUM(uv9) OVER (PARTITION BY dim), 0) AS share9, uv10 * 1.0 / NULLIF(SUM(uv10) OVER (PARTITION BY dim), 0) AS share10 FROM seg), effects AS (SELECT *, cvr10 - cvr9 AS cvr_change, (cvr10 - cvr9) * (COALESCE(share9, 0) + COALESCE(share10, 0)) / 2.0 AS rate_effect, (COALESCE(share10, 0) - COALESCE(share9, 0)) * (cvr9 + cvr10) / 2.0 AS mix_effect FROM calc) SELECT dim AS 分层维度, dim_value AS 分层取值, uv9 AS 第9周UV, uv10 AS 第10周UV, ROUND(share9, 4) AS 第9周人群占比, ROUND(share10, 4) AS 第10周人群占比, ROUND(cvr9, 4) AS 第9周用户CVR, ROUND(cvr10, 4) AS 第10周用户CVR, ROUND(cvr_change, 4) AS 组内CVR变化, ROUND(rate_effect, 5) AS 组内转化率效应, ROUND(mix_effect, 5) AS 人群结构效应, ROUND(SUM(share9 * cvr9) OVER (PARTITION BY dim), 4) AS 分层加权大盘CVR_第9周, ROUND(SUM(share10 * cvr10) OVER (PARTITION BY dim), 4) AS 分层加权大盘CVR_第10周, ROUND(SUM(rate_effect) OVER (PARTITION BY dim), 5) AS 总组内转化率效应, ROUND(SUM(mix_effect) OVER (PARTITION BY dim), 5) AS 总人群结构效应, SUM(CASE WHEN cvr_change < 0 THEN 1 ELSE 0 END) OVER (PARTITION BY dim) AS CVR下跌分层数, COUNT(*) OVER (PARTITION BY dim) AS 分层总数, CASE WHEN SUM(CASE WHEN cvr_change < 0 THEN 1 ELSE 0 END) OVER (PARTITION BY dim) = COUNT(*) OVER (PARTITION BY dim) AND SUM(share10 * cvr10) OVER (PARTITION BY dim) > SUM(share9 * cvr9) OVER (PARTITION BY dim) THEN '疑似辛普森悖论：各分层全部下跌但大盘上涨' WHEN SUM(mix_effect) OVER (PARTITION BY dim) > SUM(rate_effect) OVER (PARTITION BY dim) AND SUM(rate_effect) OVER (PARTITION BY dim) <= 0 THEN '涨幅主要由结构变化驱动，非真实转化提升' ELSE '组内转化率同步提升，较可能为真实提升' END AS 结论判定 FROM effects ORDER BY dim, dim_value LIMIT 200",
         "sql_success_ran": true,
-        "sql_exec_accurate": false,
+        "sql_exec_accurate": true,
         "business_metric_accurate": null,
         "abstain_accurate": null,
-        "rc_precision": 1.0,
-        "rc_recall": 1.0,
-        "rc_f1": 1.0,
+        "rc_precision": 0.0,
+        "rc_recall": 0.0,
+        "rc_f1": 0.0,
         "predicted_root_causes": [
           {
             "dimension": "user_segment",
@@ -2593,7 +2682,8 @@
           "sql_and_attribution (sequential, 0.06s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 5.11s) -> causes=3",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "OOS_01_XHS_AD_ROI",
@@ -2798,7 +2888,8 @@
           "sql_and_attribution (sequential, 0.02s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.36s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_02_REFUND_RATE_HB",
@@ -2827,7 +2918,8 @@
           "sql_and_attribution (sequential, 0.014s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 2.75s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_03_REALIZED_MARGIN",
@@ -2856,7 +2948,8 @@
           "sql_and_attribution (sequential, 0.024s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.11s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_04_AOV_SOUTH",
@@ -2885,7 +2978,8 @@
           "sql_and_attribution (sequential, 0.037s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 2.88s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_05_DELAY_RATE_EC",
@@ -2914,7 +3008,8 @@
           "sql_and_attribution (sequential, 0.033s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.93s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_06_DISCOUNT_RATE",
@@ -2945,7 +3040,8 @@
           "verify_evidence -> num_acc=0.50, faith=0.38",
           "repair_report (2.17s)",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_07_SESSION_CVR_MINI",
@@ -2974,7 +3070,8 @@
           "sql_and_attribution (sequential, 0.023s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 4.46s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_08_PDP_ETA_EC_HA",
@@ -3003,7 +3100,8 @@
           "sql_and_attribution (sequential, 0.024s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.06s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_01_TOP3_CAT_GMV",
@@ -3034,7 +3132,8 @@
           "verify_evidence -> num_acc=0.78, faith=0.83",
           "repair_report (1.82s)",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_02_WOW_EC_CAT",
@@ -3063,7 +3162,8 @@
           "sql_and_attribution (sequential, 0.028s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.66s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_03_MERCHANT_REFUND",
@@ -3092,7 +3192,8 @@
           "sql_and_attribution (sequential, 0.025s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.15s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.83"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_04_FUNNEL_DEVICE",
@@ -3121,7 +3222,8 @@
           "sql_and_attribution (sequential, 0.032s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.91s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_05_CITY_TIER_GMV",
@@ -3150,7 +3252,8 @@
           "sql_and_attribution (sequential, 0.024s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-sonnet-5-5, 3.93s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_06_CHANNEL_MARGIN",
@@ -3181,7 +3284,8 @@
           "verify_evidence -> num_acc=0.88, faith=0.87",
           "repair_report (2.60s)",
           "verify_evidence -> num_acc=1.00, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_01_EAST_CHINA_GMV",
@@ -3201,8 +3305,8 @@
             "value": "智能家电"
           }
         ],
-        "numerical_accuracy": 0.9333,
-        "faithfulness": 0.8666,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9167,
         "task_success": true,
         "latency_sec": 11.874,
         "cost_usd": 0.038118,
@@ -3215,7 +3319,8 @@
           "sql_and_attribution (sequential, 8.633s) -> sql_ok=True, retries=0, gated_causes=1",
           "generate_report (claude-sonnet-5-5, 4.86s) -> causes=1",
           "verify_evidence -> num_acc=0.93, faith=0.87"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_02_SOUTH_CHINA_AOV",
@@ -3239,8 +3344,8 @@
             "value": "直播带货"
           }
         ],
-        "numerical_accuracy": 0.9667,
-        "faithfulness": 0.9125,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9375,
         "task_success": true,
         "latency_sec": 12.021,
         "cost_usd": 0.038778,
@@ -3255,7 +3360,8 @@
           "verify_evidence -> num_acc=0.85, faith=0.83",
           "repair_report (3.91s)",
           "verify_evidence -> num_acc=0.97, faith=0.91"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_03_NORTH_CHINA_REFUND",
@@ -3279,9 +3385,9 @@
             "value": "数码3C"
           }
         ],
-        "numerical_accuracy": 0.84,
-        "faithfulness": 0.88,
-        "task_success": false,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9167,
+        "task_success": true,
         "latency_sec": 11.479,
         "cost_usd": 0.040917,
         "sql_retries_used": 0,
@@ -3295,7 +3401,8 @@
           "verify_evidence -> num_acc=0.84, faith=0.88",
           "repair_report (2.79s)",
           "verify_evidence -> num_acc=0.84, faith=0.88"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_04_MINIPROGRAM_CVR",
@@ -3316,7 +3423,7 @@
           }
         ],
         "numerical_accuracy": 1.0,
-        "faithfulness": 0.9286,
+        "faithfulness": 1.0,
         "task_success": true,
         "latency_sec": 6.869,
         "cost_usd": 0.023652,
@@ -3329,7 +3436,8 @@
           "sql_and_attribution (sequential, 4.665s) -> sql_ok=True, retries=0, gated_causes=1",
           "generate_report (claude-sonnet-5-5, 4.34s) -> causes=1",
           "verify_evidence -> num_acc=1.00, faith=0.93"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_05_SOUTHWEST_MARGIN",
@@ -3354,7 +3462,7 @@
           }
         ],
         "numerical_accuracy": 1.0,
-        "faithfulness": 1.0,
+        "faithfulness": 0.9167,
         "task_success": true,
         "latency_sec": 11.882,
         "cost_usd": 0.040089,
@@ -3369,7 +3477,8 @@
           "verify_evidence -> num_acc=0.85, faith=0.89",
           "repair_report (3.40s)",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_06_TRUE_SIMPSON",
@@ -3389,8 +3498,8 @@
             "value": "普通老客"
           }
         ],
-        "numerical_accuracy": 0.9429,
-        "faithfulness": 0.9572,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
         "task_success": true,
         "latency_sec": 7.802,
         "cost_usd": 0.025575,
@@ -3403,7 +3512,8 @@
           "sql_and_attribution (sequential, 4.584s) -> sql_ok=True, retries=0, gated_causes=1",
           "generate_report (claude-sonnet-5-5, 5.39s) -> causes=1",
           "verify_evidence -> num_acc=0.94, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "OOS_01_XHS_AD_ROI",
@@ -3608,7 +3718,8 @@
           "sql_and_attribution (sequential, 3.529s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 2.00s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_02_REFUND_RATE_HB",
@@ -3637,7 +3748,8 @@
           "sql_and_attribution (sequential, 3.47s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 1.90s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_03_REALIZED_MARGIN",
@@ -3668,7 +3780,8 @@
           "verify_evidence -> num_acc=0.50, faith=0.38",
           "repair_report (1.91s)",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_04_AOV_SOUTH",
@@ -3697,7 +3810,8 @@
           "sql_and_attribution (sequential, 3.624s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 2.04s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_05_DELAY_RATE_EC",
@@ -3728,7 +3842,8 @@
           "verify_evidence -> num_acc=0.50, faith=0.38",
           "repair_report (1.66s)",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_06_DISCOUNT_RATE",
@@ -3757,7 +3872,8 @@
           "sql_and_attribution (sequential, 4.596s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 2.41s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_07_SESSION_CVR_MINI",
@@ -3786,7 +3902,8 @@
           "sql_and_attribution (sequential, 6.982s) -> sql_ok=True, retries=1, gated_causes=0",
           "generate_report (claude-haiku-5-5, 2.80s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "MET_08_PDP_ETA_EC_HA",
@@ -3815,7 +3932,8 @@
           "sql_and_attribution (sequential, 3.901s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 1.98s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.75"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_01_TOP3_CAT_GMV",
@@ -3844,7 +3962,8 @@
           "sql_and_attribution (sequential, 4.377s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 2.11s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_02_WOW_EC_CAT",
@@ -3873,7 +3992,8 @@
           "sql_and_attribution (sequential, 4.888s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 4.13s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_03_MERCHANT_REFUND",
@@ -3902,7 +4022,8 @@
           "sql_and_attribution (sequential, 6.755s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 3.54s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.83"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_04_FUNNEL_DEVICE",
@@ -3933,7 +4054,8 @@
           "verify_evidence -> num_acc=0.50, faith=0.62",
           "repair_report (2.14s)",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_05_CITY_TIER_GMV",
@@ -3962,7 +4084,8 @@
           "sql_and_attribution (sequential, 3.787s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 3.30s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "SQL_06_CHANNEL_MARGIN",
@@ -3991,7 +4114,8 @@
           "sql_and_attribution (sequential, 4.117s) -> sql_ok=True, retries=0, gated_causes=0",
           "generate_report (claude-haiku-5-5, 4.69s) -> causes=0",
           "verify_evidence -> num_acc=1.00, faith=0.96"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_01_EAST_CHINA_GMV",
@@ -4011,8 +4135,8 @@
             "value": "智能家电"
           }
         ],
-        "numerical_accuracy": 0.8929,
-        "faithfulness": 0.8363,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9167,
         "task_success": true,
         "latency_sec": 14.159,
         "cost_usd": 0.037947,
@@ -4027,7 +4151,8 @@
           "verify_evidence -> num_acc=0.90, faith=0.84",
           "repair_report (3.12s)",
           "verify_evidence -> num_acc=0.89, faith=0.84"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_02_SOUTH_CHINA_AOV",
@@ -4052,7 +4177,7 @@
           }
         ],
         "numerical_accuracy": 1.0,
-        "faithfulness": 1.0,
+        "faithfulness": 0.9167,
         "task_success": true,
         "latency_sec": 9.707,
         "cost_usd": 0.030399,
@@ -4067,7 +4192,8 @@
           "verify_evidence -> num_acc=0.91, faith=0.87",
           "repair_report (3.19s)",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_03_NORTH_CHINA_REFUND",
@@ -4091,8 +4217,8 @@
             "value": "数码3C"
           }
         ],
-        "numerical_accuracy": 0.9615,
-        "faithfulness": 0.9711,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.9167,
         "task_success": true,
         "latency_sec": 8.194,
         "cost_usd": 0.01906,
@@ -4105,7 +4231,8 @@
           "sql_and_attribution (parallel, 5.856s) -> sql_ok=True, retries=0, gated_causes=2",
           "generate_report (claude-sonnet-5-5, 4.52s) -> causes=2",
           "verify_evidence -> num_acc=0.96, faith=0.97"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_04_MINIPROGRAM_CVR",
@@ -4126,7 +4253,7 @@
           }
         ],
         "numerical_accuracy": 1.0,
-        "faithfulness": 0.9286,
+        "faithfulness": 1.0,
         "task_success": true,
         "latency_sec": 10.892,
         "cost_usd": 0.030595,
@@ -4141,7 +4268,8 @@
           "verify_evidence -> num_acc=0.90, faith=0.85",
           "repair_report (3.03s)",
           "verify_evidence -> num_acc=1.00, faith=0.93"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_05_SOUTHWEST_MARGIN",
@@ -4166,7 +4294,7 @@
           }
         ],
         "numerical_accuracy": 1.0,
-        "faithfulness": 1.0,
+        "faithfulness": 0.9167,
         "task_success": true,
         "latency_sec": 8.882,
         "cost_usd": 0.019567,
@@ -4179,7 +4307,8 @@
           "sql_and_attribution (parallel, 6.234s) -> sql_ok=True, retries=0, gated_causes=2",
           "generate_report (claude-sonnet-5-5, 4.35s) -> causes=2",
           "verify_evidence -> num_acc=1.00, faith=1.00"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "ATTR_06_TRUE_SIMPSON",
@@ -4199,8 +4328,8 @@
             "value": "普通老客"
           }
         ],
-        "numerical_accuracy": 0.9333,
-        "faithfulness": 0.95,
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
         "task_success": true,
         "latency_sec": 5.691,
         "cost_usd": 0.015763,
@@ -4213,7 +4342,8 @@
           "sql_and_attribution (parallel, 3.758s) -> sql_ok=True, retries=0, gated_causes=1",
           "generate_report (claude-sonnet-5-5, 4.26s) -> causes=1",
           "verify_evidence -> num_acc=0.93, faith=0.95"
-        ]
+        ],
+        "unverified_numbers": []
       },
       {
         "task_id": "OOS_01_XHS_AD_ROI",

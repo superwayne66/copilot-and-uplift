@@ -1,11 +1,13 @@
-"""Run Project 2 (Audited V2) Complete Trustworthiness & Ablation Suite:
-  1. Build 6-table e-commerce warehouse (with pre-order pdp_eta_days + verified TRUE Simpson's Paradox!)
-  2. Run Blind 240-Anomaly + 40-Null-Week Evaluation (Ungated vs Statistically Gated FDR Engine)
-  3. Run 400-Random-Number Verifier Adversarial Audit (proving False Acceptance Rate collapses from 98.5% -> <12%)
-  4. Run Retrieval Ablation on 42-doc leak-free KB (BM25 vs Dense BGE vs Hybrid RRF vs Hybrid + BGE Reranker)
-  5. Run 5-Config Agent Ablation (A..E, incl. Model Routing + Parallel Execution) on 26 tasks under
-     ONE STRICT UNIFORM RULER (ZERO exemptions!)
-  6. Generate 4 honest, publication-grade charts!
+"""Run the full Project 2 evaluation:
+  1. Build the simulated 6-table e-commerce warehouse.
+  2. Blind test of the attribution gate: 240 injected drops, 40 clean region-weeks, with and without the gate;
+     then the engine itself on all five metrics.
+  3. Test the number checker on invented, reversed and misattributed figures.
+  4. Retrieval ablation on the 42-document knowledge base.
+  5. Five agent configurations (A-E) on 26 questions, all scored by the same rules. Needs the Claude CLI.
+  6. Save results, the evidence behind each report, and 4 charts.
+
+To score the saved reports again without an LLM: python -m project2_analytics_copilot.eval.rescore_saved_reports
 """
 from __future__ import annotations
 
@@ -23,11 +25,15 @@ import pandas as pd
 from project2_analytics_copilot.src.attribution_engine import run_period_attribution
 from project2_analytics_copilot.src.blind_eval import (
     run_blind_240_anomaly_and_40_null_eval,
+    run_corrupted_report_check,
+    run_engine_check_by_metric,
     run_verifier_adversarial_audit,
 )
 from project2_analytics_copilot.src.evaluator import (
     evaluate_config_on_benchmark,
+    evidence_pool,
     run_retrieval_ablation,
+    write_run_evidence,
 )
 from project2_analytics_copilot.src.llm_client import LLMClient
 from project2_analytics_copilot.src.retriever import HybridRAGRetriever
@@ -41,7 +47,7 @@ plt.rcParams["figure.dpi"] = 180
 plt.rcParams["savefig.dpi"] = 200
 plt.rcParams["axes.spines.top"] = False
 plt.rcParams["axes.spines.right"] = False
-plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "Noto Sans CJK SC", "Liberation Sans", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 
@@ -57,8 +63,14 @@ def plot_project2_charts_v2(
     figures_dir.mkdir(parents=True, exist_ok=True)
     for old_f in figures_dir.glob("*.png"):
         old_f.unlink()
+    plot_gate(blind_res, figures_dir)
+    plot_verifier_and_retrieval(ver_audit, ret_df, figures_dir)
+    plot_ablation(ab_df, figures_dir)
+    plot_cases(ec_attr, simp_attr, figures_dir)
 
-    # 1. Blind 240-Anomaly + 40-Null Evaluation: Ungated vs Statistically Gated
+
+def plot_gate(blind_res: dict, figures_dir: Path) -> None:
+    """Figure 1. 240 injected drops and 40 clean region-weeks, with and without the significance gate."""
     fig, axes = plt.subplots(1, 2, figsize=(15, 5.0))
     comp = blind_res["comparison"]
     u, g = comp["Ungated_Baseline"], comp["Statistically_Gated_FDR"]
@@ -104,16 +116,47 @@ def plot_project2_charts_v2(
     fig.savefig(figures_dir / "01_blind_240_anomaly_gating_eval.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 2. Verifier Adversarial Audit (400 Random %) + Retrieval Ablation
-    fig, axes = plt.subplots(1, 2, figsize=(15, 4.8))
-    v_lbls = ["Legacy Flat-Bag Verifier\n(500 Unscoped Numbers)", "Upgraded Unit-Typed Scoped\nVerifier (0.4% Rel Tol, Typed)"]
-    v_vals = [ver_audit["legacy_flat_bag_far_pct"], ver_audit["strict_typed_scoped_far_pct"]]
-    bv = axes[0].bar(v_lbls, v_vals, width=0.45, color=["#DC2626", "#0D9488"], alpha=0.9)
-    for bar, val in zip(bv, v_vals):
-        axes[0].text(bar.get_x() + bar.get_width() / 2, val + 2.0, f"{val:.1f}%", ha="center", fontsize=10, fontweight="bold")
-    axes[0].set_ylim(0, 114); axes[0].set_ylabel("False Acceptance Rate on 400 Random % (%)")
-    axes[0].set_title("Verifier Adversarial Audit (400 Random Percentages)\nLower Is Better — Eliminating Rubber-Stamp Verification", fontsize=10.2, fontweight="bold")
-    axes[0].grid(axis="y", alpha=0.22)
+
+def _bar_labels(ax, bars, fmt: str, pad: float) -> None:
+    for b in bars:
+        ax.text(b.get_width() + pad, b.get_y() + b.get_height() / 2, fmt.format(b.get_width()), va="center", fontsize=8.5, color="#334155")
+
+
+def plot_verifier_and_retrieval(ver_audit: dict, ret_df: pd.DataFrame, figures_dir: Path) -> None:
+    """Figure 2. What the number checker lets through, and the retrieval ablation."""
+    fig, axes = plt.subplots(1, 2, figsize=(15, 5.2), gridspec_kw={"width_ratios": [1.15, 1]})
+
+    def share(frac: str) -> float:
+        a, b = map(int, frac.split("/"))
+        return 100.0 * a / b
+
+    rand, said, real = ver_audit["random_pct_accepted_pct"], ver_audit["statements_accepted"], ver_audit.get("corrupted_real_reports")
+    rows = [
+        ("Random %, two decimals", *(rand[k]["two_decimals"] for k in ("flat_bag", "current"))),
+        ("Random %, one decimal", *(rand[k]["one_decimal"] for k in ("flat_bag", "current"))),
+        ("Random %, whole number", *(rand[k]["integer"] for k in ("flat_bag", "current"))),
+        ("True figure, direction reversed", *(share(said[k]["reversed_direction"]) for k in ("flat_bag", "current"))),
+        ("True figure, attributed to another metric", *(share(said[k]["other_metric"]) for k in ("flat_bag", "current"))),
+    ]
+    if real:
+        rows += [
+            ("Saved report, one figure changed", *(100.0 - share(real["noticed"][k]["changed_figure"]) for k in ("flat_bag", "current"))),
+            ("Saved report, one direction reversed", *(100.0 - share(real["noticed"][k]["reversed_direction"]) for k in ("flat_bag", "current"))),
+        ]
+    y = np.arange(len(rows))[::-1]
+    h = 0.34
+    ax = axes[0]
+    b_old = ax.barh(y + h / 2 + 0.02, [r[1] for r in rows], height=h, color="#94A3B8", label="First version: any number in the evidence within 2.5%")
+    b_new = ax.barh(y - h / 2 - 0.02, [r[2] for r in rows], height=h, color="#0F766E", label="Now: unit, written precision, direction and metric")
+    _bar_labels(ax, b_old, "{:.0f}%", 1.0)
+    _bar_labels(ax, b_new, "{:.0f}%", 1.0)
+    ax.set_yticks(y, [r[0] for r in rows], fontsize=9)
+    ax.set_xlim(0, 112)
+    ax.set_xlabel("Wrong numbers let through (%), lower is better")
+    ax.set_title("What the number checker lets through", fontsize=10.8, fontweight="bold", loc="left", pad=40)
+    ax.legend(frameon=False, fontsize=8.6, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=1, borderaxespad=0.2)
+    ax.grid(axis="x", alpha=0.22)
+    ax.set_axisbelow(True)
 
     xr = np.arange(len(ret_df)); wr = 0.34
     br1 = axes[1].bar(xr - wr / 2, ret_df["recall_at_5_pct"], width=wr, color="#2563EB", label="Recall@5 (%)")
@@ -130,68 +173,42 @@ def plot_project2_charts_v2(
     fig.savefig(figures_dir / "02_verifier_adversarial_and_retrieval.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 3. 5-Way Uniform-Ruler Agent Ablation (Configs A..E)
-    fig, axes = plt.subplots(1, 2, figsize=(16, 5.3))
-    m_cols = [
-        ("sql_execution_accuracy_pct", "SQL Exec\n(Uniform)"),
-        ("business_metric_accuracy_pct", "Biz Metric\nAccuracy"),
-        ("rc_f1_pct", "Hidden RC\nF1 Score"),
-        ("abstention_accuracy_pct", "Out-of-Scope\nAbstention"),
-        ("task_success_rate_pct", "Strict Task\nSuccess"),
-    ]
-    xa = np.arange(len(m_cols)); wa = 0.155
-    c_map = {
-        "A_baseline": "#94A3B8",
-        "B_hybrid_rag": "#93C5FD",
-        "C_sql_guard_retry": "#3B82F6",
-        "D_full_gated_agent": "#0D9488",
-        "E_routed_parallel_agent": "#7C3AED",
-    }
-    lbl_map = {
-        "A_baseline": "A: Baseline (Raw DDL)",
-        "B_hybrid_rag": "B: +Leak-Free RAG",
-        "C_sql_guard_retry": "C: +AST Guard & Retry",
-        "D_full_gated_agent": "D: Full Gated (Sonnet)",
-        "E_routed_parallel_agent": "E: Routed+Parallel (Haiku/Sonnet)",
-    }
-    for i, (_, row) in enumerate(ab_df.iterrows()):
-        cn = row["config"]
-        vals = [row[c] for c, _ in m_cols]
-        bars = axes[0].bar(xa + (i - 2) * wa, vals, width=wa, color=c_map[cn], label=lbl_map[cn])
-        if cn == "E_routed_parallel_agent":
-            for bar, v in zip(bars, vals):
-                axes[0].text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.0f}%", ha="center", fontsize=7.8, fontweight="bold", color="#6D28D9")
-    axes[0].set_xticks(xa); axes[0].set_xticklabels([l for _, l in m_cols], fontsize=8.8)
-    axes[0].set_ylim(0, 118); axes[0].set_ylabel("Score (%)")
-    axes[0].set_title("5-Way Ablation Under ONE Strict Uniform Ruler (26 Tasks, Zero Exemptions)\n(Includes Hidden Structured RC F1 & 4 Unanswerable Abstention Traps)", fontsize=10.0, fontweight="bold")
-    axes[0].legend(frameon=True, facecolor="white", fontsize=7.6, loc="lower right")
-    axes[0].grid(axis="y", alpha=0.22)
 
-    ann_offsets = {
-        "A_baseline": (-8, -22, "right"),
-        "B_hybrid_rag": (9, 4, "left"),
-        "C_sql_guard_retry": (9, -8, "left"),
-        "D_full_gated_agent": (9, -6, "left"),
-        "E_routed_parallel_agent": (9, -6, "left"),
+def plot_ablation(ab_df: pd.DataFrame, figures_dir: Path) -> None:
+    """Figure 3. Five configurations on the same 26 questions: correct answers, cost and model time."""
+    names = {
+        "A_baseline": "A  table schema only",
+        "B_hybrid_rag": "B  + retrieval",
+        "C_sql_guard_retry": "C  + SQL guard and retry",
+        "D_full_gated_agent": "D  + attribution engine, number checker",
+        "E_routed_parallel_agent": "E  + small model for simple steps, parallel",
     }
-    for _, row in ab_df.iterrows():
-        cn = row["config"]
-        cx = row["cost_per_successful_task_usd"] * 1000
-        cy = row["task_success_rate_pct"]
-        dx, dy, ha = ann_offsets.get(cn, (7, -6, "left"))
-        axes[1].scatter(cx, cy, s=190, color=c_map[cn], edgecolors="black", lw=1.0, zorder=4, label=f"{lbl_map[cn]} (P95={row['p95_latency_sec']:.1f}s)")
-        axes[1].annotate(f"{cn[0]}: {cy:.1f}%\n(${row['cost_per_successful_task_usd']:.4f})", (cx, cy), textcoords="offset points", xytext=(dx, dy), ha=ha, fontsize=8.2)
-    axes[1].set_xlabel("Cost per Successful Task (milli-USD, i.e., $0.001)")
-    axes[1].set_ylabel("Strict Uniform Task Success Rate (%)")
-    axes[1].set_ylim(0, 114)
-    axes[1].set_xlim(max(0, ab_df["cost_per_successful_task_usd"].min() * 1000 - 6), ab_df["cost_per_successful_task_usd"].max() * 1000 + 10)
-    axes[1].set_title("Cost-Quality-Latency Frontier (Model Routing + Parallel Fan-Out)\nConfig E Matches Top Accuracy at Dramatically Lower Latency & Cost", fontsize=10.0, fontweight="bold")
-    axes[1].grid(alpha=0.25); axes[1].legend(frameon=True, facecolor="white", fontsize=7.6, loc="lower right")
+    n = int(ab_df["n_tasks"].iloc[0])
+    y = np.arange(len(ab_df))[::-1]
+    colors = ["#0F766E" if c[0] in "DE" else "#94A3B8" for c in ab_df["config"]]
+    panels = [
+        (ab_df["n_success"], "{:.0f}", f"Correct answers out of {n}", n * 1.12),
+        (ab_df["cost_per_task_usd"] * 100, "{:.2f}", "Cost per question (US cents, estimated from tokens)", None),
+        (ab_df["p95_latency_sec"], "{:.1f}", "95th percentile of model time per question (s)", None),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 3.6), sharey=True)
+    for ax, (vals, fmt, label, xmax) in zip(axes, panels):
+        bars = ax.barh(y, vals, height=0.5, color=colors)
+        xmax = xmax or float(vals.max()) * 1.15
+        _bar_labels(ax, bars, fmt, xmax * 0.012)
+        ax.set_xlim(0, xmax)
+        ax.set_title(label, fontsize=9.8, fontweight="bold", loc="left")
+        ax.grid(axis="x", alpha=0.22)
+        ax.set_axisbelow(True)
+    axes[0].set_yticks(y, [names.get(c, c) for c in ab_df["config"]], fontsize=9.2)
+    fig.suptitle(f"Same {n} questions, one run per configuration", x=0.01, ha="left", fontsize=10)
     plt.tight_layout()
     fig.savefig(figures_dir / "03_copilot_5way_uniform_ablation.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 4. East China Temporal Causality LMDI + Verified True Simpson's Paradox
+
+def plot_cases(ec_attr: dict, simp_attr: dict, figures_dir: Path) -> None:
+    """Figure 4. The East China GMV drop, and the Simpson's paradox in week 10."""
     fig, axes = plt.subplots(1, 2, figsize=(15.5, 5.0))
     lmdi = ec_attr["gmv_4factor_lmdi"]
     factors = ["UV", "User_CVR", "Order_Freq", "AOV"]
@@ -259,17 +276,19 @@ def main(strong_model: str = "sonnet", fast_model: str = "haiku", use_neural_rag
             f"Overall F1={vals['overall_f1_pct']:5.1f}% | Null FP={vals['null_week_false_positives']}"
         )
 
-    # 3. 400-Random-Number Verifier Adversarial Audit
-    print("[3/6] Running 400-Random-Number Verifier Adversarial Audit...")
+    print("      The engine itself, one metric at a time (240 injections each, about 3 minutes)...")
+    engine_check = run_engine_check_by_metric(DB_PATH)
+    print(pd.DataFrame(engine_check).T.to_string())
+
+    # 3. What the number checker lets through
+    print("[3/6] Testing the number checker on invented, reversed and misattributed figures...")
     ver_audit = run_verifier_adversarial_audit(DB_PATH, n_random_claims=400)
-    print(
-        f"      False Acceptance Rate on 400 Random %: Legacy={ver_audit['legacy_flat_bag_far_pct']:.1f}% -> "
-        f"Strict Typed Scoped={ver_audit['strict_typed_scoped_far_pct']:.1f}%"
-    )
+    print(f"      Random percentages accepted: {ver_audit['random_pct_accepted_pct']}")
+    print(f"      Statements accepted:         {ver_audit['statements_accepted']}")
 
     # 4. Leak-Free 42-Doc Knowledge Base Retrieval Ablation (with Chinese-native BGE Reranker!)
     tasks = json.loads((PROJECT2_DIR / "eval" / "benchmark_tasks.json").read_text(encoding="utf-8"))
-    print(f"[4/6] Initializing Hybrid RAG (BGE + BM25 + BGE-Reranker-Base) on 42 leak-free docs...")
+    print("[4/6] Initializing Hybrid RAG (BGE + BM25 + BGE-Reranker-Base) on 42 leak-free docs...")
     retriever = HybridRAGRetriever(use_neural_models=use_neural_rag)
     print(f"      Retriever backend: {retriever.backend_mode}")
     ret_ab = run_retrieval_ablation(retriever, tasks, k=5)
@@ -298,7 +317,7 @@ def main(strong_model: str = "sonnet", fast_model: str = "haiku", use_neural_rag
     print(ab_df.to_string(index=False))
 
     # 6. Export Headline East China & Simpson's Paradox Diagnostics + Generate Charts
-    print("\n[6/6] Exporting headline cases and generating 4 publication-grade charts...")
+    print("\n[6/6] Saving results and drawing 4 charts...")
     ec_attr = run_period_attribution(16, 15, region="华东", metric_focus="gmv", db_path=DB_PATH, use_significance_gate=True)
     simp_attr = run_period_attribution(10, 9, region=None, metric_focus="simpson", db_path=DB_PATH, use_significance_gate=True)
     ec_log = next(r for r in all_cfg_res["D_full_gated_agent"]["task_logs"] if r["task_id"] == "ATTR_01_EAST_CHINA_GMV")
@@ -307,16 +326,24 @@ def main(strong_model: str = "sonnet", fast_model: str = "haiku", use_neural_rag
         encoding="utf-8",
     )
 
+    logs_by_config = {k: v["task_logs"] for k, v in all_cfg_res.items()}
+    evidence = {k: v["evidence"] for k, v in all_cfg_res.items()}
+    write_run_evidence(evidence, outputs_dir / "run_evidence.json")
+    ver_audit["corrupted_real_reports"] = run_corrupted_report_check(
+        [(log["report"], evidence_pool(log, evidence[c][log["task_id"]])) for c, logs in logs_by_config.items() for log in logs if log["task_id"] in evidence[c]]
+    )
+
     plot_project2_charts_v2(blind_res, ver_audit, ret_df, ab_df, ec_attr, simp_attr, figures_dir)
 
     master_out = {
         "warehouse": wh_info,
         "blind_240_anomaly_40_null_eval": blind_res,
+        "engine_check_by_metric": engine_check,
         "verifier_adversarial_audit": ver_audit,
         "retriever_backend": retriever.backend_mode,
         "retrieval_ablation": ret_ab,
         "agent_ablation_uniform_5way": summary_rows,
-        "task_logs_by_config": {k: v["task_logs"] for k, v in all_cfg_res.items()},
+        "task_logs_by_config": logs_by_config,
         "runtime_seconds": round(time.perf_counter() - t0, 2),
     }
     (outputs_dir / "project2_eval_results.json").write_text(

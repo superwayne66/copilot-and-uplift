@@ -2,6 +2,7 @@
 OR optimality & scalability, SQL AST security, true Simpson's Paradox, and strict adversarial verification."""
 from __future__ import annotations
 
+import json
 import random
 
 import duckdb
@@ -10,6 +11,7 @@ import pytest
 
 from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
+from project2_analytics_copilot.eval.rescore_saved_reports import rescore
 from project2_analytics_copilot.src.agent import ABLATION_CONFIGS, AnalyticsCopilotAgent
 from project2_analytics_copilot.src.attribution_engine import (
     _aov_change_z,
@@ -18,11 +20,12 @@ from project2_analytics_copilot.src.attribution_engine import (
     lmdi_multiplicative_decomp,
     run_period_attribution,
 )
+from project2_analytics_copilot.src.evaluator import concludes_simpsons_paradox, score_answer, score_structured_root_causes
 from project2_analytics_copilot.src.llm_client import LLMResponse
 from project2_analytics_copilot.src.retriever import HybridRAGRetriever
 from project2_analytics_copilot.src.sql_guard import validate_readonly_sql
 from project2_analytics_copilot.src.verifier import verify_numerical_accuracy
-from project2_analytics_copilot.src.warehouse_builder import DB_PATH
+from project2_analytics_copilot.src.warehouse_builder import DB_PATH, PROJECT2_DIR
 
 
 def test_lmdi_and_shapley_exact_additivity():
@@ -227,3 +230,49 @@ def test_cvr_cause_in_one_segment_does_not_drag_in_devices():
     con.close()
     assert ("user_segment", "高价值老客") in {(c["dimension"], c["value"]) for c in causes}
     assert not [c for c in causes if c["dimension"] == "device"]
+
+
+@pytest.mark.parametrize(
+    "report,verdict",
+    [
+        ("CVR 上涨不是真实转化提升，而是典型的辛普森悖论（结构效应）。", True),
+        ("存在辛普森式结构效应：四个分层全部下降。", True),
+        ("不存在辛普森悖论，所有分层的转化率都在上涨。", False),  # names the term and "所有", still the wrong answer
+        ("经检验，辛普森悖论不成立，各分层同步上升。", False),
+        ("请检查是否存在辛普森悖论。证据不足，无法判断是否存在辛普森悖论。", None),
+        ("大盘上涨是真实的转化提升。", None),
+    ],
+)
+def test_simpson_question_is_scored_on_the_conclusion(report, verdict):
+    assert concludes_simpsons_paradox(report) is verdict
+    score = score_structured_root_causes([], report, [["mechanism", "simpsons_paradox"]], [])["f1"]
+    assert score == (1.0 if verdict else 0.0)
+
+
+def test_attribution_scoring_ignores_query_shape_but_not_metric_definition():
+    task = {
+        "task_type": "anomaly_attribution",
+        "gold_sql": "SELECT week_num, SUM(net_gmv) FROM fact_orders WHERE order_status IN ('completed','paid') GROUP BY 1",
+        "ground_truth_causes_structured": [["category", "智能家电"]],
+        "prompt_excluded_values": ["华东"],
+    }
+    rows = [{"category": "智能家电", "gmv_w15": 10.0, "gmv_w16": 5.0}]
+    causes = [{"dimension": "category", "value": "智能家电"}, {"dimension": "region", "value": "华东"}]
+    good = {"numerical_accuracy": 1.0, "faithfulness_score": 1.0}
+
+    by_category = "SELECT category, SUM(net_gmv) FROM fact_orders WHERE order_status = 'paid' GROUP BY 1"
+    assert score_answer(task, None, by_category, rows, "", causes, good)["task_success"]
+    counts_refunds = "SELECT category, SUM(net_gmv) FROM fact_orders GROUP BY 1"
+    assert not score_answer(task, None, counts_refunds, rows, "", causes, good)["task_success"]
+    assert not score_answer(task, None, by_category, rows, "", causes, {"numerical_accuracy": 0.5})["task_success"]
+
+
+def test_saved_scores_match_the_current_rules():
+    """The committed table is what the committed reports get under the committed rules."""
+    out = PROJECT2_DIR / "outputs"
+    saved = json.loads((out / "project2_eval_results.json").read_text(encoding="utf-8"))
+    evidence = json.loads((out / "run_evidence.json").read_text(encoding="utf-8"))
+    tasks = json.loads((PROJECT2_DIR / "eval" / "benchmark_tasks.json").read_text(encoding="utf-8"))
+    again = rescore(json.loads(json.dumps(saved)), evidence, tasks)
+    assert again["agent_ablation_uniform_5way"] == saved["agent_ablation_uniform_5way"]
+    assert again["verifier_adversarial_audit"] == saved["verifier_adversarial_audit"]

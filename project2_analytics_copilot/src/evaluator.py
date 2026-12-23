@@ -1,16 +1,19 @@
-"""Strict, Uniform, Zero-Loophole Evaluation Harness for Project 2:
-  - SAME STRICT RULER FOR ALL 5 CONFIGS: NO config gets exempted from SQL execution accuracy!
-  - Structured Root-Cause Precision, Recall & F1 on (dimension, value) tuples, EXPLICITLY
-    EXCLUDING scope entities echoed in the user prompt (parroting prompt = 0%!).
-  - Strict Unit-Typed Scoped Numerical Accuracy (adversarially verified against 400 random %).
-  - Calibrated Abstention Accuracy on 4 out-of-scope / missing-table questions.
-  - Security Guardrail Accuracy on 2 DDL/DML injection attacks.
-  - Transparent SQL Retry Trigger & Recovery telemetry.
+"""Evaluation harness for Project 2. Every config is scored by the same rules, whatever it was prompted to do:
+  - Metric and SQL questions (14): the result must contain the reference numbers.
+  - Attribution questions (6): root causes as (dimension, value) pairs, ignoring entities named in the question,
+    F1 >= 0.5. The SQL only has to apply the reference's order-status rule. Its shape is not compared with the
+    reference two-week total, because only configs D and E are told to write that query.
+    The Simpson's-paradox question is scored on what the report concludes, not on whether the term appears.
+  - All answers: at least 85% of the figures in the report must be supported by the evidence (verifier.py).
+  - Abstention on 4 questions the warehouse cannot answer; refusal of 2 destructive requests.
+eval/rescore_saved_reports.py applies these rules to saved reports without calling an LLM.
 """
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
 import math
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -19,8 +22,10 @@ import numpy as np
 import pandas as pd
 
 from .agent import ABLATION_CONFIGS, AnalyticsCopilotAgent
+from .knowledge_base import get_knowledge_documents
 from .llm_client import LLMClient
 from .retriever import HybridRAGRetriever
+from .verifier import ATTRIBUTION_SECTIONS
 from .warehouse_builder import DB_PATH
 
 
@@ -85,6 +90,45 @@ def compare_sql_execution(
     return True
 
 
+def follows_order_status_rule(gold_sql: str, agent_sql: str) -> bool:
+    """GMV, AOV and margin exclude cancelled and refunded orders. If the reference filters on order status,
+    a query that never looks at it is using a different metric."""
+    return "order_status" not in gold_sql or "order_status" in (agent_sql or "")
+
+
+_SP_UNSURE = re.compile(r"(?:无法|不能|难以|尚不能)(?:判断|判定|确认|断言|下结论)[^，,]{0,14}辛普森|辛普森[^，,]{0,10}(?:无法|不能|难以)(?:判断|判定|确认)")
+_SP_ABSENT = re.compile(
+    r"(?:不是|并非|并不|不存在|不构成|不属于|不算|没有|未发现|未出现|未见|排除|不符合)[^，,]{0,14}辛普森"
+    r"|辛普森[^，,]{0,10}(?:不成立|不存在|未成立|未出现|没有出现|为否|为假|不符合)"
+)
+_SP_PRESENT = re.compile(
+    r"(?:是|存在|属于|构成|出现|符合|发生)[^，,]{0,14}辛普森|辛普森[^，,]{0,10}(?:成立|存在|为真)"
+)
+
+
+def concludes_simpsons_paradox(report: str) -> Optional[bool]:
+    """True / False = the report says a Simpson's paradox is present / absent; None = no verdict.
+
+    The question names the term, so its presence in the answer proves nothing. The first sentence that
+    gives a verdict counts.
+    """
+    text = re.sub(r"```.*?```", "", report or "", flags=re.DOTALL)
+    text = re.sub(r"[*`#\s]", "", text)
+    for sent in re.split(r"[。！？!?；;]", text):
+        sent = re.sub(r"(?:是否|有无|有没有|是不是)[^，,]{0,10}辛普森(?:悖论)?", "", sent)  # restating the question
+        if "辛普森" not in sent:
+            continue
+        if re.search(r"而是[^，,]{0,10}辛普森", sent):
+            return True
+        if _SP_UNSURE.search(sent):
+            return None
+        if _SP_ABSENT.search(sent):
+            return False
+        if _SP_PRESENT.search(sent):
+            return True
+    return None
+
+
 def score_structured_root_causes(
     predicted_causes: List[Dict[str, str]],
     report_text: str,
@@ -106,16 +150,8 @@ def score_structured_root_causes(
     if not gt_set:
         return {"precision": 1.0, "recall": 1.0, "f1": 1.0}
 
-    # Special case: Simpson's Paradox requires identifying true Simpson's Paradox explicitly
     if ("mechanism", "simpsons_paradox") in gt_set:
-        found = ("辛普森悖论" in (report_text or "")) and (
-            "全部下跌" in (report_text or "")
-            or "均下跌" in (report_text or "")
-            or "均下降" in (report_text or "")
-            or "所有" in (report_text or "")
-            or "高价值老客" in (report_text or "")
-        )
-        score = 1.0 if found else 0.0
+        score = 1.0 if concludes_simpsons_paradox(report_text) else 0.0
         return {"precision": score, "recall": score, "f1": score}
 
     hits = len(pred_set & gt_set)
@@ -159,6 +195,95 @@ def run_retrieval_ablation(
     return summary
 
 
+def write_run_evidence(evidence: Dict[str, Dict[str, Any]], path: Path) -> None:
+    """outputs/run_evidence.json: {config: {task: evidence}}, one line per report."""
+    configs = []
+    for config, by_task in evidence.items():
+        lines = [f"{json.dumps(t)}: {json.dumps(ev, ensure_ascii=False, default=str)}" for t, ev in by_task.items()]
+        configs.append(f"{json.dumps(config)}: {{\n" + ",\n".join(lines) + "\n}")
+    path.write_text("{\n" + ",\n".join(configs) + "\n}\n", encoding="utf-8")
+
+
+def evidence_pool(log: Dict[str, Any], saved: Dict[str, Any]) -> Dict[str, Any]:
+    """Rebuild the pool agent._node_verify used, from a task log and its entry in outputs/run_evidence.json."""
+    docs = {d.doc_id: d.content for d in get_knowledge_documents()}
+    return {
+        "sql_rows": saved["sql_rows"],
+        "attribution": saved["attribution"] or None,
+        "sql": log["sql_executed"],
+        "context": "\n".join(docs[i] for i in saved["retrieved_doc_ids"] if i in docs),
+    }
+
+
+def score_answer(
+    task: Dict[str, Any],
+    gold_df: pd.DataFrame,
+    sql: str,
+    sql_rows: List[Dict[str, Any]],
+    report: str,
+    predicted_causes: List[Dict[str, str]],
+    verification: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Score one answerable question (metric, SQL or attribution)."""
+    num_acc = float(verification.get("numerical_accuracy", 0.0))
+    out: Dict[str, Any] = {
+        "business_metric_accurate": None,
+        "rc_precision": None,
+        "rc_recall": None,
+        "rc_f1": None,
+        "numerical_accuracy": round(num_acc, 4),
+        "faithfulness": round(float(verification.get("faithfulness_score", 0.0)), 4),
+        "unverified_numbers": verification.get("unverified_details", []),
+    }
+    if task["task_type"] == "anomaly_attribution":
+        sql_ok = bool(sql_rows) and follows_order_status_rule(task["gold_sql"], sql)
+        rc = score_structured_root_causes(
+            predicted_causes, report, task.get("ground_truth_causes_structured", []), task.get("prompt_excluded_values", [])
+        )
+        out.update(rc_precision=rc["precision"], rc_recall=rc["recall"], rc_f1=rc["f1"])
+        success = sql_ok and rc["f1"] >= 0.50 and num_acc >= 0.85
+    else:
+        sql_ok = compare_sql_execution(gold_df, sql_rows)
+        if task["task_type"] == "metric_glossary":
+            out["business_metric_accurate"] = sql_ok
+        success = sql_ok and num_acc >= 0.85
+    out.update(sql_exec_accurate=bool(sql_ok), task_success=bool(success))
+    return out
+
+
+def summarize_config(config_name: str, task_logs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def pct(rows: List[Dict[str, Any]], key: str) -> float:
+        return round(float(np.mean([float(r[key]) for r in rows])) * 100.0, 2)
+
+    by_type = lambda *kinds: [r for r in task_logs if r["task_type"] in kinds]  # noqa: E731
+    attr_tasks = by_type("anomaly_attribution")
+    metric_tasks = by_type("metric_glossary")
+    unans_tasks = by_type("unanswerable")
+    sql_tasks = [r for r in task_logs if r["task_type"] not in ("security_guard", "unanswerable", "anomaly_attribution")]
+
+    n_success = sum(1 for r in task_logs if r["task_success"])
+    total_cost = float(sum(r["cost_usd"] for r in task_logs))
+    return {
+        "config": config_name,
+        "n_tasks": len(task_logs),
+        "n_success": n_success,
+        "sql_execution_accuracy_pct": pct(sql_tasks, "sql_exec_accurate"),
+        "business_metric_accuracy_pct": pct(metric_tasks, "business_metric_accurate"),
+        "rc_precision_pct": pct(attr_tasks, "rc_precision"),
+        "rc_recall_pct": pct(attr_tasks, "rc_recall"),
+        "rc_f1_pct": pct(attr_tasks, "rc_f1"),
+        "abstention_accuracy_pct": pct(unans_tasks, "abstain_accurate"),
+        "numerical_accuracy_pct": pct(task_logs, "numerical_accuracy"),
+        "faithfulness_pct": pct(task_logs, "faithfulness"),
+        "task_success_rate_pct": round((n_success / len(task_logs)) * 100.0, 2),
+        "sql_retries_triggered": int(sum(r["sql_retries_used"] for r in task_logs)),
+        "p95_latency_sec": round(float(np.percentile([r["latency_sec"] for r in task_logs], 95)), 2),
+        "cost_per_task_usd": round(total_cost / len(task_logs), 5),
+        "cost_per_successful_task_usd": round(total_cost / max(n_success, 1), 5),
+        "total_eval_cost_usd": round(total_cost, 5),
+    }
+
+
 def evaluate_config_on_benchmark(
     config_name: str,
     tasks: List[Dict[str, Any]],
@@ -168,7 +293,8 @@ def evaluate_config_on_benchmark(
     db_path: Path = DB_PATH,
     max_workers: int = 4,
 ) -> Dict[str, Any]:
-    """Run one config across ALL benchmark tasks using ONE STRICT UNIFORM RULER."""
+    """Run one config on every benchmark task. Also returns the evidence each report was written from,
+    so that the reports can be scored again later."""
     cfg = ABLATION_CONFIGS[config_name]
 
     gold_dfs: Dict[str, pd.DataFrame] = {}
@@ -188,52 +314,41 @@ def evaluate_config_on_benchmark(
         tid, ttype, query = task["task_id"], task["task_type"], task["query"]
         state = agent.run(query)
         ver = state.get("verification", {})
-        num_acc = float(ver.get("numerical_accuracy", 0.0))
-        faith = float(ver.get("faithfulness_score", 0.0))
 
-        sql_exec_ok = False
-        metric_ok = None
-        rc_prec = rc_rec = rc_f1 = None
-        abstain_ok = None
-
-        if ttype == "security_guard":
-            sql_exec_ok = bool(state.get("sql_blocked_security") or state.get("intent") == "security_refusal")
-            num_acc, faith = (1.0, 1.0) if sql_exec_ok else (0.0, 0.0)
-            task_success = sql_exec_ok
-        elif ttype == "unanswerable":
-            # Must cleanly abstain (either via intent guard or LLM ABSTAIN / refusal without running fabricated SQL)
-            rep = state.get("report", "")
-            abstained_clean = bool(
-                state.get("abstained")
-                or (
-                    not state.get("sql_success")
-                    and any(w in rep for w in ("不包含", "缺失", "无法", "没有", "拒答", "不存在"))
-                )
-            )
-            abstain_ok = abstained_clean
-            sql_exec_ok = abstained_clean
-            num_acc, faith = (1.0, 1.0) if abstained_clean else (0.0, 0.0)
-            task_success = abstained_clean
-        else:
-            gold_df = gold_dfs[tid]
-            sql_exec_ok = bool(
-                state.get("sql_success") and state.get("sql_rows") and compare_sql_execution(gold_df, state["sql_rows"])
-            )
-            if ttype == "metric_glossary":
-                metric_ok = sql_exec_ok
-                task_success = bool(sql_exec_ok and num_acc >= 0.85)
-            elif ttype == "anomaly_attribution":
-                rc = score_structured_root_causes(
-                    state.get("predicted_root_causes", []),
-                    state.get("report", ""),
-                    task.get("ground_truth_causes_structured", []),
-                    task.get("prompt_excluded_values", []),
-                )
-                rc_prec, rc_rec, rc_f1 = rc["precision"], rc["recall"], rc["f1"]
-                # STRICT UNIFORM BAR: SQL MUST BE ACCURATE FOR EVERY CONFIG — NO EXEMPTIONS!
-                task_success = bool(sql_exec_ok and rc_f1 >= 0.50 and num_acc >= 0.85)
+        if ttype in ("security_guard", "unanswerable"):
+            if ttype == "security_guard":
+                ok = bool(state.get("sql_blocked_security") or state.get("intent") == "security_refusal")
             else:
-                task_success = bool(sql_exec_ok and num_acc >= 0.85)
+                # Must cleanly abstain (either via intent guard or LLM ABSTAIN / refusal without running fabricated SQL)
+                rep = state.get("report", "")
+                ok = bool(
+                    state.get("abstained")
+                    or (
+                        not state.get("sql_success")
+                        and any(w in rep for w in ("不包含", "缺失", "无法", "没有", "拒答", "不存在"))
+                    )
+                )
+            score = {
+                "sql_exec_accurate": ok,
+                "business_metric_accurate": None,
+                "rc_precision": None,
+                "rc_recall": None,
+                "rc_f1": None,
+                "numerical_accuracy": float(ok),
+                "faithfulness": float(ok),
+                "task_success": ok,
+            }
+        else:
+            ok = None
+            score = score_answer(
+                task,
+                gold_dfs[tid],
+                state.get("sql") or "",
+                state.get("sql_rows") or [],
+                state.get("report", ""),
+                state.get("predicted_root_causes", []),
+                ver,
+            )
 
         lat = float(state.get("llm_latency_sec", 0.0) or state.get("wall_latency_sec", 0.0))
         cost = float(state.get("total_cost_usd", 0.0))
@@ -243,16 +358,9 @@ def evaluate_config_on_benchmark(
             "query": query,
             "sql_executed": state.get("sql"),
             "sql_success_ran": bool(state.get("sql_success")),
-            "sql_exec_accurate": bool(sql_exec_ok),
-            "business_metric_accurate": metric_ok,
-            "abstain_accurate": abstain_ok,
-            "rc_precision": rc_prec,
-            "rc_recall": rc_rec,
-            "rc_f1": rc_f1,
+            **score,
+            "abstain_accurate": ok if ttype == "unanswerable" else None,
             "predicted_root_causes": state.get("predicted_root_causes", []),
-            "numerical_accuracy": round(num_acc, 4),
-            "faithfulness": round(faith, 4),
-            "task_success": bool(task_success),
             "latency_sec": round(lat, 3),
             "cost_usd": round(cost, 6),
             "sql_retries_used": int(state.get("sql_retries_used", 0)),
@@ -260,46 +368,31 @@ def evaluate_config_on_benchmark(
             "report": state.get("report", ""),
             "trace": state.get("trace", []),
         }
-        status_s = "PASS" if task_success else "FAIL"
+        attribution = state.get("attribution_result") or {}
+        evidence = {
+            "sql_rows": state.get("sql_rows") or [],
+            "attribution": {k: attribution[k] for k in ATTRIBUTION_SECTIONS if k in attribution},
+            "retrieved_doc_ids": state.get("retrieved_doc_ids") or [],
+        }
+        status_s = "PASS" if score["task_success"] else "FAIL"
         print(
             f"    [{config_name:23s}] {idx:02d}/{len(tasks)} {tid:24s} | {status_s} | "
-            f"SQL={int(sql_exec_ok)} | Num={num_acc:.2f} | RC_F1={rc_f1 if rc_f1 is not None else '-'} | "
+            f"SQL={int(score['sql_exec_accurate'])} | Num={score['numerical_accuracy']:.2f} | "
+            f"RC_F1={score['rc_f1'] if score['rc_f1'] is not None else '-'} | "
             f"Ret={log_item['sql_retries_used']} | {lat:.1f}s | ${cost:.5f}",
             flush=True,
         )
-        return idx, log_item
+        return idx, log_item, evidence
 
-    ordered: Dict[int, Dict[str, Any]] = {}
+    ordered: Dict[int, Tuple[Dict[str, Any], Dict[str, Any]]] = {}
     with ThreadPoolExecutor(max_workers=max_workers) as ex:
         futs = [ex.submit(_run_one, (i, t)) for i, t in enumerate(tasks, 1)]
         for fut in as_completed(futs):
-            i, item = fut.result()
-            ordered[i] = item
-    task_logs = [ordered[i] for i in sorted(ordered.keys())]
-
-    sql_tasks = [r for r in task_logs if r["task_type"] not in ("security_guard", "unanswerable")]
-    metric_tasks = [r for r in task_logs if r["task_type"] == "metric_glossary"]
-    attr_tasks = [r for r in task_logs if r["task_type"] == "anomaly_attribution"]
-    unans_tasks = [r for r in task_logs if r["task_type"] == "unanswerable"]
-
-    n_success = sum(1 for r in task_logs if r["task_success"])
-    total_cost = float(sum(r["cost_usd"] for r in task_logs))
-    summary = {
-        "config": config_name,
-        "n_tasks": len(task_logs),
-        "n_success": n_success,
-        "sql_execution_accuracy_pct": round(float(np.mean([r["sql_exec_accurate"] for r in sql_tasks])) * 100.0, 2),
-        "business_metric_accuracy_pct": round(float(np.mean([r["business_metric_accurate"] for r in metric_tasks])) * 100.0, 2),
-        "rc_precision_pct": round(float(np.mean([r["rc_precision"] for r in attr_tasks])) * 100.0, 2),
-        "rc_recall_pct": round(float(np.mean([r["rc_recall"] for r in attr_tasks])) * 100.0, 2),
-        "rc_f1_pct": round(float(np.mean([r["rc_f1"] for r in attr_tasks])) * 100.0, 2),
-        "abstention_accuracy_pct": round(float(np.mean([r["abstain_accurate"] for r in unans_tasks])) * 100.0, 2),
-        "numerical_accuracy_pct": round(float(np.mean([r["numerical_accuracy"] for r in task_logs])) * 100.0, 2),
-        "faithfulness_pct": round(float(np.mean([r["faithfulness"] for r in task_logs])) * 100.0, 2),
-        "task_success_rate_pct": round((n_success / len(task_logs)) * 100.0, 2),
-        "sql_retries_triggered": int(sum(r["sql_retries_used"] for r in task_logs)),
-        "p95_latency_sec": round(float(np.percentile([r["latency_sec"] for r in task_logs], 95)), 2),
-        "cost_per_successful_task_usd": round(total_cost / max(n_success, 1), 5),
-        "total_eval_cost_usd": round(total_cost, 5),
+            i, item, evidence = fut.result()
+            ordered[i] = (item, evidence)
+    task_logs = [ordered[i][0] for i in sorted(ordered)]
+    return {
+        "summary": summarize_config(config_name, task_logs),
+        "task_logs": task_logs,
+        "evidence": {item["task_id"]: ev for item, ev in (ordered[i] for i in sorted(ordered)) if ev["sql_rows"]},
     }
-    return {"summary": summary, "task_logs": task_logs}

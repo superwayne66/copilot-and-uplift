@@ -1,6 +1,6 @@
-config,n_tasks,n_success,sql_execution_accuracy_pct,business_metric_accuracy_pct,rc_precision_pct,rc_recall_pct,rc_f1_pct,abstention_accuracy_pct,numerical_accuracy_pct,faithfulness_pct,task_success_rate_pct,sql_retries_triggered,p95_latency_sec,cost_per_successful_task_usd,total_eval_cost_usd
-A_baseline,26,18,70.0,75.0,66.67,66.67,66.67,100.0,96.4,87.98,69.23,0,19.81,0.03052,0.54943
-B_hybrid_rag,26,21,85.0,100.0,94.45,100.0,96.67,100.0,95.51,87.36,80.77,0,22.15,0.02736,0.57465
-C_sql_guard_retry,26,18,80.0,100.0,83.33,83.33,83.33,100.0,95.41,87.24,69.23,0,20.34,0.03117,0.56101
-D_full_gated_agent,26,25,100.0,100.0,100.0,91.67,94.45,100.0,98.78,89.6,96.15,0,11.99,0.01667,0.41679
-E_routed_parallel_agent,26,26,100.0,100.0,100.0,91.67,94.45,100.0,99.18,90.14,100.0,1,10.6,0.00901,0.23432
+config,n_tasks,n_success,sql_execution_accuracy_pct,business_metric_accuracy_pct,rc_precision_pct,rc_recall_pct,rc_f1_pct,abstention_accuracy_pct,numerical_accuracy_pct,faithfulness_pct,task_success_rate_pct,sql_retries_triggered,p95_latency_sec,cost_per_task_usd,cost_per_successful_task_usd,total_eval_cost_usd
+A_baseline,26,20,78.57,75.0,83.33,83.33,83.33,100.0,100.0,90.68,76.92,0,19.81,0.02113,0.02747,0.54943
+B_hybrid_rag,26,25,100.0,100.0,77.78,83.33,80.0,100.0,99.85,90.61,96.15,0,22.15,0.0221,0.02299,0.57465
+C_sql_guard_retry,26,24,100.0,100.0,66.67,66.67,66.67,100.0,100.0,90.69,92.31,0,20.34,0.02158,0.02338,0.56101
+D_full_gated_agent,26,26,100.0,100.0,100.0,91.67,94.45,100.0,100.0,90.14,100.0,0,11.99,0.01603,0.01603,0.41679
+E_routed_parallel_agent,26,26,100.0,100.0,100.0,91.67,94.45,100.0,100.0,90.06,100.0,1,10.6,0.00901,0.00901,0.23432
