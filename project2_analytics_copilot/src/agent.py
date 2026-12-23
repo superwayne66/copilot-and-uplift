@@ -112,6 +112,7 @@ class CopilotState(TypedDict, total=False):
     attr_params: Dict[str, Any]
     retrieved_doc_ids: List[str]
     context_text: str
+    knowledge_text: str              # retrieved documents only (thresholds in them may be quoted in the report)
     sql: str
     sql_success: bool
     sql_error: Optional[str]
@@ -297,7 +298,12 @@ class AnalyticsCopilotAgent:
             + get_raw_schema_only_prompt()
         )
         trace.append(f"retrieve_knowledge -> {doc_ids}")
-        return {"retrieved_doc_ids": doc_ids, "context_text": ctx, "trace": trace}
+        return {
+            "retrieved_doc_ids": doc_ids,
+            "context_text": ctx,
+            "knowledge_text": "\n".join(c.doc.content for c in chunks),
+            "trace": trace,
+        }
 
     def _run_sql_pipeline(self, state: CopilotState) -> Dict[str, Any]:
         """Generate SQL, validate with sqlglot AST, execute on read-only DuckDB, and self-correct if needed."""
@@ -556,7 +562,12 @@ class AnalyticsCopilotAgent:
                 "verification": {"numerical_accuracy": 1.0, "faithfulness_score": 1.0, "unverified_claims": [], "total_numeric_claims": 0},
                 "trace": trace + ["verify_evidence -> bypass (guard/abstention)"],
             }
-        pool = {"sql_rows": state.get("sql_rows", []), "attribution": state.get("attribution_result")}
+        pool = {
+            "sql_rows": state.get("sql_rows", []),
+            "attribution": state.get("attribution_result"),
+            "sql": state.get("sql"),
+            "context": state.get("knowledge_text"),
+        }
         ver = evaluate_faithfulness(state.get("report", ""), pool)
         trace.append(f"verify_evidence -> num_acc={ver['numerical_accuracy']:.2f}, faith={ver['faithfulness_score']:.2f}")
         return {"verification": ver, "trace": trace}
@@ -564,13 +575,8 @@ class AnalyticsCopilotAgent:
     def _route_after_verify(self, state: CopilotState) -> str:
         if not self.config.use_evidence_verifier or state.get("sql_blocked_security") or state.get("abstained"):
             return "end"
-        ver = state.get("verification", {})
-        if (
-            not state.get("report_repaired", False)
-            and ver.get("total_numeric_claims", 0) > 0
-            and ver.get("numerical_accuracy", 1.0) < 0.92
-            and ver.get("unverified_claims")
-        ):
+        # One unsupported number is enough: a single wrong direction can sit among twenty correct figures.
+        if not state.get("report_repaired", False) and state.get("verification", {}).get("unverified_claims"):
             return "repair_report"
         return "end"
 
@@ -594,7 +600,7 @@ class AnalyticsCopilotAgent:
             "硬性要求：只输出最终干净的中文结论正文（240字以内），严禁添加任何'修正说明/修改说明'，严禁重复提及被删除的错误数字！"
         )
         user_prompt = (
-            f"原报告：\n{state['report']}\n\n未核验数字：{ver.get('unverified_claims')}\n\n"
+            f"原报告：\n{state['report']}\n\n未通过核验的数字及原因：{ver.get('unverified_details') or ver.get('unverified_claims')}\n\n"
             f"证据 JSON：\n{json.dumps(evidence, ensure_ascii=False, default=str)}\n\n请直接输出修正后的最终报告正文："
         )
         resp = self.llm_strong.complete(sys_prompt, user_prompt, tag=f"{self.config.name}_repair_rep")

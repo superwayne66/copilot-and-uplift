@@ -10,6 +10,7 @@ import pytest
 
 from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
+from project2_analytics_copilot.src.agent import ABLATION_CONFIGS, AnalyticsCopilotAgent
 from project2_analytics_copilot.src.attribution_engine import (
     _aov_change_z,
     _margin_change_z,
@@ -17,6 +18,8 @@ from project2_analytics_copilot.src.attribution_engine import (
     lmdi_multiplicative_decomp,
     run_period_attribution,
 )
+from project2_analytics_copilot.src.llm_client import LLMResponse
+from project2_analytics_copilot.src.retriever import HybridRAGRetriever
 from project2_analytics_copilot.src.sql_guard import validate_readonly_sql
 from project2_analytics_copilot.src.verifier import verify_numerical_accuracy
 from project2_analytics_copilot.src.warehouse_builder import DB_PATH
@@ -83,21 +86,76 @@ def test_sql_ast_guard_blocks_mutations_and_allows_select():
     assert res_ok.is_valid and not res_ok.blocked_security
 
 
-def test_strict_verifier_rejects_random_percentages_and_accepts_grounded():
+def _east_china_w16():
     if not DB_PATH.exists():
         pytest.skip("Warehouse DB not built yet")
-    attr = run_period_attribution(16, 15, region="华东", metric_focus="gmv", db_path=DB_PATH, use_significance_gate=True)
+    return run_period_attribution(16, 15, region="华东", metric_focus="gmv", db_path=DB_PATH)
 
-    # Adversarial check: 400 random fabricated percentages MUST have < 15% false acceptance!
+
+def _accepts(sentence, attribution, **pool):
+    return verify_numerical_accuracy(sentence, {"sql_rows": [], "attribution": attribution, **pool})["numerical_accuracy"] == 1.0
+
+
+def test_verifier_rejects_random_percentages_and_accepts_grounded():
+    attr = _east_china_w16()
     rng = random.Random(42)
     fake = "；".join(f"{rng.uniform(0, 100):.2f}%" for _ in range(400))
     far = verify_numerical_accuracy(fake, {"sql_rows": [], "attribution": attr})["numerical_accuracy"]
-    assert far < 0.15, f"Verifier too loose! Random FAR={far:.2%}"
+    assert far < 0.05, f"{far:.1%} of random percentages accepted"
 
-    # Grounded check: true headline numbers must pass at 100%
-    kpis = attr["headline_kpis"]
-    grounded = f"上周华东有效GMV为 ¥{kpis['gmv_curr']} 元，环比 {kpis['gmv_wow_pct']}%。"
-    assert verify_numerical_accuracy(grounded, {"sql_rows": [], "attribution": attr})["numerical_accuracy"] == 1.0
+    k = attr["headline_kpis"]
+    assert _accepts(f"上周华东有效GMV为 ¥{k['gmv_curr']} 元，环比 {k['gmv_wow_pct']}%。", attr)
+    assert _accepts(f"华东GMV由{k['gmv_base'] / 1e4:.2f}万元降至{k['gmv_curr'] / 1e4:.2f}万元，下降{abs(k['gmv_wow_pct']):.1f}%。", attr)
+
+
+def test_verifier_checks_direction_metric_and_precision():
+    attr = _east_china_w16()
+    k = attr["headline_kpis"]
+    drop = abs(k["gmv_wow_pct"])
+    assert _accepts(f"GMV环比下降{drop}%。", attr)
+    assert not _accepts(f"GMV环比上升{drop}%。", attr)  # right number, wrong direction
+    assert not _accepts(f"毛利率为{drop}%。", attr)  # right number, another metric's
+    assert not _accepts(f"GMV环比下降{drop + 0.3:.2f}%。", attr)  # close is not equal at two decimals
+
+    res = verify_numerical_accuracy(f"GMV环比上升{drop}%。", {"sql_rows": [], "attribution": attr})
+    assert "方向" in res["unverified_details"][0]
+
+
+def test_verifier_accepts_differences_thresholds_and_ranges_a_reader_can_check():
+    rows = [{"week_num": 15, "refund_rate_pct": 3.41}, {"week_num": 16, "refund_rate_pct": 7.07}]
+    assert _accepts("退款率由3.41%升至7.07%，上升3.66个百分点。", None, sql_rows=rows)
+    assert not _accepts("退款率由3.41%升至7.07%，下降3.96个百分点。", None, sql_rows=rows)
+    assert _accepts("延迟超过72小时的订单占3.41%。", None, sql_rows=rows, sql="SELECT 1 WHERE shipping_delay_hours > 72")
+    assert _accepts("已超过30%的红牌阈值。", None, sql_rows=rows, context="退款率高于30%触发红牌")
+    assert not _accepts("已超过35%的红牌阈值。", None, sql_rows=rows, context="退款率高于30%触发红牌")
+
+
+class _ScriptedLLM:
+    """Returns prepared answers in order; stands in for the Claude CLI."""
+
+    def __init__(self, *answers):
+        self.answers, self.prompts = list(answers), []
+
+    def complete(self, system_prompt, user_prompt, tag="default"):
+        self.prompts.append(user_prompt)
+        return LLMResponse(self.answers.pop(0), "stub", 10, 10, 0.1, 0.0)
+
+
+def test_agent_repairs_a_report_with_the_wrong_direction():
+    attr = _east_china_w16()
+    drop = abs(attr["headline_kpis"]["gmv_wow_pct"])
+    sql = (
+        "```sql\nSELECT week_num, SUM(net_gmv) AS gmv FROM fact_orders WHERE region = '华东' AND week_num IN (15, 16) "
+        "AND order_status IN ('completed','paid') GROUP BY week_num\n```"
+    )
+    llm = _ScriptedLLM(sql, f"华东GMV环比上升{drop}%，主因是智能家电。", f"华东GMV环比下降{drop}%，主因是智能家电。")
+    agent = AnalyticsCopilotAgent(
+        ABLATION_CONFIGS["D_full_gated_agent"], llm_strong=llm, retriever=HybridRAGRetriever(use_neural_models=False)
+    )
+    state = agent.run("为什么上周华东地区的 GMV 下降了？")
+    assert state["report_repaired"] and "下降" in state["report"]
+    assert state["verification"]["numerical_accuracy"] == 1.0
+    assert "涨跌方向与证据相反" in llm.prompts[-1]  # the repair prompt says what was wrong
 
 
 def test_true_simpsons_paradox_in_warehouse():
