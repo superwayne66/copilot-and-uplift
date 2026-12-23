@@ -27,5 +27,6 @@ env/
 huggingface_cache/
 project1_uplift_subsidy/data/raw/criteo-uplift-v2.1.csv.gz
 project1_uplift_subsidy/data/raw/mt_lift*
+project1_uplift_subsidy/data/raw/lazada*
 project2_analytics_copilot/outputs/llm_response_cache.json
 resumes/

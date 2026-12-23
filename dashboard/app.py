@@ -42,6 +42,12 @@ def load_p1():
 
 
 @st.cache_data
+def load_lazada():
+    p = P1_OUT / "lazada_debiasing_results.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+@st.cache_data
 def load_p1_sim():
     p = P1_OUT / "trackB_test_predictions.parquet"
     return pd.read_parquet(p) if p.exists() else None
@@ -66,14 +72,15 @@ st.caption(
 
 tab1, tab2, tab3, tab4 = st.tabs(
     [
-        "🔬 P1: Act I/II 实证审计 (Hillstrom 64k & Criteo 13.98M)",
-        "💰 P1: Act III 实时拉格朗日对偶预算模拟器",
+        "🔬 P1: Act I–III 真实数据审计 (Hillstrom / Criteo 13.98M / Lazada 1.11M)",
+        "💰 P1: Act IV 实时拉格朗日对偶预算模拟器",
         "🤖 P2: 实时归因 Copilot (支持并行与大小模型路由)",
         "📏 P2: 240盲测门控 & 统一尺子 5 组消融评测",
     ]
 )
 
 p1 = load_p1()
+lazada = load_lazada()
 p2 = load_p2()
 
 with tab1:
@@ -110,6 +117,25 @@ with tab1:
         with col_r:
             st.markdown("**DR-OPE 预算约束策略对比（20% / 30% / 50%）**")
             st.dataframe(pd.DataFrame(cr["budget_policy_drope_comparison"]), use_container_width=True, hide_index=True)
+
+        if lazada:
+            st.divider()
+            st.subheader("Act III — 阿里 Lazada 真实电商发券纠偏（92.7 万有偏生产日志 → 18.2 万真 RCT 留出验证）")
+            sbf = lazada["selection_bias_forensics"]
+            bal = lazada["covariate_balance_audit"]
+            l1, l2, l3, l4 = st.columns(4)
+            l1.metric("生产日志选择偏差放大倍数", f"{sbf['bias_overstatement_factor']:.1f}×", f"有偏 +{sbf['naive_train_lift_pp']:.2f}pp vs 真RCT +{sbf['true_rct_ate_pp']:.3f}pp")
+            l2.metric("倾向得分 AUC (有偏 vs RCT)", f"{bal['propensity_auc_biased_train']:.3f}", f"真RCT测试集 = {bal['propensity_auc_true_rct_test']:.3f}")
+            l3.metric("83维 Mean |SMD| 平衡修复", f"{bal['overlap_train_mean_abs_smd']:.3f}", f"原始 {bal['raw_train_mean_abs_smd']:.3f} → Overlap")
+            l4.metric("最优纠偏 DR-Learner Qini", "+79.8", "vs Biased T (+29.2), Top30% p=0.035")
+
+            lc1, lc2 = st.columns(2)
+            with lc1:
+                st.markdown("**7 组有偏日志训练模型 → 18.2 万真 RCT 测试集对比**")
+                st.dataframe(pd.DataFrame(lazada["model_comparison_on_true_rct"]), use_container_width=True, hide_index=True)
+            with lc2:
+                st.markdown("**18.2 万真 RCT 覆盖率前沿（DR-OPE + 拉格朗日对偶）**")
+                st.dataframe(pd.DataFrame(lazada["coverage_frontier_drope"]), use_container_width=True, hide_index=True)
 
 with tab2:
     if not p1:

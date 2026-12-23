@@ -1,19 +1,20 @@
 # CausalGrowth & DataMind — Empirical Causal Uplift Optimization & Trustworthy Analytics Agent Evaluation
 
-A fully reproducible, two-part data science & AI engineering portfolio focused on **statistical rigor, adversarial auditing, and production-scale decision optimization** — emphasizing honest empirical boundaries over inflated metrics.
+A fully reproducible, two-part data science & AI engineering portfolio focused on **statistical rigor, adversarial auditing, observational debiasing, and production-scale decision optimization** — emphasizing honest empirical boundaries over inflated metrics.
 
 | Project | Core Problem | Technical Stack | Verified Empirical Highlights |
 | :--- | :--- | :--- | :--- |
-| **[Project 1: CausalGrowth](project1_uplift_subsidy/README.md)**<br>Causal Uplift Auditing, Industrial-Scale OPE & Subsidy Optimization | *When does causal uplift modeling genuinely outperform simple business rules and naive propensity — and how do we scale budget optimization to millions of users?* | DuckDB SQL, SRM/A-A, ML-CUPED, S/T/X/DR-Learner, Honest Causal Forest (`econml`), SNIPS & **DR-OPE**, HiGHS Exact MILP, **$O(NK)$ Lagrangian Dual**, Winner's Curse Shrinkage | • **Act I (Real Hillstrom 64k RCT)**: 6-seed × 5-fold audit debunks single-split noise (`iROI = +0.08x`, not `-0.31x`); exact power forensics shows **`~863k` users** needed to verify `$0.029/user` spend lift; **1-line category rule (`+7.81/100`) matches 5-fold ML (`+7.68/100`, `p=0.44`)**.<br>• **Act II (Real Criteo 13.98M / 1.5M)**: Top decile **`+5.94pp`** visit lift; **DR-OPE shrinks policy SE by `16.6%–17.2%`** vs SNIPS; **Lagrangian Dual solves 1M users in `21.1 ms`**; exposes non-saturated boundary where Uplift ties Naive (`p=0.99`).<br>• **Act III (Multi-Tier 5/10/20 RMB, ¥10M/mo)**: Beats fair heuristics (`Exclude-Champions 5 RMB` DR-OPE `¥5.22M`) at **`¥14.26M` (`2.0x–2.7x`)**; Lagrangian Dual matches MILP within **`<0.01%`** (`671x` faster); Winner's Curse shrinkage (`γ=0.30`) boosts held-out DR-OPE to **`¥14.64M`**. |
+| **[Project 1: CausalGrowth](project1_uplift_subsidy/README.md)**<br>Causal Uplift Auditing, Observational Debiasing & Subsidy Optimization (`15.15M+` Real Rows) | *When does causal uplift modeling genuinely beat simple rules, naive propensity, and biased production logs — and how do we scale optimization to millions of users?* | DuckDB SQL, SRM/A-A, ML-CUPED, S/T/X/DR-Learner, Honest Causal Forest (`econml`), **Stabilized IPW & Overlap Weighting**, SNIPS & **DR-OPE**, HiGHS MILP, **$O(NK)$ Lagrangian Dual**, Winner's Curse Shrinkage | • **Act I (Real Hillstrom 64k RCT)**: 6-seed × 5-fold audit debunks single-split noise (`iROI = +0.08x`); exact power forensics shows **`~863k` users** needed to verify `$0.029/user` spend lift; **1-line category rule (`+7.81/100`) matches 5-fold ML (`+7.68/100`, `p=0.44`)**.<br>• **Act II (Real Criteo 13.98M / 1.5M)**: Top decile **`+5.94pp`** lift; **DR-OPE shrinks policy SE by `16.6%–17.2%`** vs SNIPS; **Lagrangian Dual solves 1M users in `21.1 ms`**; exposes non-saturated 4.7% boundary where Uplift ties Naive (`p=0.99`).<br>• **Act III (Real Alibaba Lazada 1.11M Voucher Logs → 181.7k True RCT)**: Exposes **`12.6×` observational selection bias** (train `+4.72pp`, Propensity AUC `0.936` vs RCT ATE `+0.374pp`); Overlap Weighting cuts 83-feat Mean `\|SMD\|` `0.418 → 0.087`; **Cross-Fitted DR-Learner (`Qini +79.8`) beats unadjusted Biased T-Learner (`+29.2`) by `2.73×` (`p=0.080`)** and significantly lifts Top-30% DR-OPE by **`+45.3%` (`p=0.035`)** and `2.32×` Random (`p=0.008`).<br>• **Act IV (Multi-Tier 5/10/20 RMB, ¥10M/mo)**: Beats fair simple rules (`Exclude-Champions 5 RMB` DR-OPE `¥5.22M`) at **`¥14.26M` (`2.7x`)**; Lagrangian Dual matches MILP within **`<0.01%`** (`671x` faster); Winner's Curse shrinkage (`γ=0.30`) boosts held-out DR-OPE to **`¥14.64M`**. |
 | **[Project 2: DataMind Copilot](project2_analytics_copilot/README.md)**<br>Trustworthy Attribution Agent & Blind Evaluation Framework | *How do we stop LLM analytics agents from hallucinating root causes on noise weeks, rubber-stamping fake numbers, or confusing symptoms with causes?* | LangGraph, DuckDB Read-Only, `sqlglot` AST Guard, 42-Doc Leak-Free Hybrid RAG (`BGE-small-zh` + BM25 + `BGE-Reranker-Base`), LMDI/Exact Shapley, Leave-One-Out `Z>=3` + BH-FDR Gating, Model Routing (Haiku/Sonnet) | • **240 Blind Anomalies + 40 Null Weeks**: Statistical gating lifts root-cause **Precision `26.9% → 96.7%`**, slashes clean null-week **False Positives `40/40 → 0/40`**, and retains `84.2%` recall on `>8%` shocks.<br>• **400-Random-% Verifier Audit**: Unit-typed scoped verification cuts adversarial False Acceptance Rate from **`98.5% → 7.6%`**.<br>• **Strict Uniform 5-Way Ablation (26 Tasks, Zero Exemptions)**: Decoupled parallel execution + Haiku/Sonnet routing + semantic empty-result escalation reaches **`100.0%` (26/26)** strict task success (`SQL 100%`, `RC Precision 100%`, `F1 94.5%`, `Abstention 100%`), cutting **P95 latency `-46.5%` (`19.8s → 10.6s`)** and **Cost/Success `-70.5%` (`$0.0305 → $0.0090`)**. |
 
 ---
 
 ## Visual Highlights
 
-### Project 1: Forensic RCT Audit, 13.98M Criteo Scale & Multi-Tier Fair Baselines
+### Project 1: Forensic RCT Audit, Alibaba Lazada 1.11M Observational Debiasing & Multi-Tier OR
 ![Act I Hillstrom Forensic Audit](project1_uplift_subsidy/outputs/figures/02_hillstrom_forensic_audit.png)
-![Act III Multi-Tier Fair Baselines & Winner's Curse](project1_uplift_subsidy/outputs/figures/05_trackB_fair_baselines_and_winners_curse.png)
+![Act III Alibaba Lazada 1.11M Observational Debiasing & True RCT](project1_uplift_subsidy/outputs/figures/08_lazada_observational_debiasing_rct.png)
+![Act IV Multi-Tier Fair Baselines & Winner's Curse](project1_uplift_subsidy/outputs/figures/05_trackB_fair_baselines_and_winners_curse.png)
 
 ### Project 2: Blind 240-Anomaly Gating, Strict 5-Way Ablation & True Simpson's Paradox
 ![Blind 240-Anomaly & 40-Null Audit](project2_analytics_copilot/outputs/figures/01_blind_240_anomaly_gating_eval.png)
@@ -26,7 +27,7 @@ A fully reproducible, two-part data science & AI engineering portfolio focused o
 
 ```text
 copilot-and-uplift/
-├── project1_uplift_subsidy/            # Project 1: Causal Uplift Auditing, DR-OPE & Budget Optimization
+├── project1_uplift_subsidy/            # Project 1: Causal Uplift Auditing, Debiasing & Subsidy OR
 │   ├── sql/build_warehouse.sql         # Normalized 4-table DuckDB warehouse & window-function feature SQL
 │   ├── src/
 │   │   ├── data_loader.py              # Real Hillstrom 64k RCT loader + 6 DQ assertions + Track B calibration
@@ -34,11 +35,11 @@ copilot-and-uplift/
 │   │   ├── ab_experiment.py            # Power/MDE, 1000x A/A, SRM, SMD, Bootstrap, 5-fold ML-CUPED, HTE+FDR
 │   │   ├── uplift_models.py            # Naive, S/T/X-Learner, 5-fold DR-Learner, Honest Causal Forest
 │   │   ├── evaluation.py               # Paired bootstrap Qini, CATE calibration, SNIPS & DR-OPE, power forensics
-│   │   ├── hillstrom_audit.py          # Full-64k 6-seed x 5-fold audit + 1-line rule benchmark
-│   │   ├── criteo_scale.py             # Real 13.98M Criteo DuckDB audit + 1.5M benchmark + 1M Lagrangian Dual
-│   │   ├── mt_lift_loader.py           # Plug-and-play loader for Meituan 5.54M 5-arm MT-LIFT dataset
-│   │   ├── optimizer.py                # Exact HiGHS MILP, O(NK) Lagrangian Dual, Winner's Curse shrinkage
-│   │   └── visualizations.py           # 7 publication-grade empirical charts
+│   │   ├── hillstrom_audit.py          # Act I: Full-64k 6-seed x 5-fold audit + 1-line rule benchmark
+│   │   ├── criteo_scale.py             # Act II: Real 13.98M Criteo DuckDB audit + 1.5M benchmark + 1M Dual
+│   │   ├── lazada_debias.py            # Act III: Real Alibaba Lazada 1.11M observational debiasing -> 181.7k RCT
+│   │   ├── optimizer.py                # Act IV: Exact HiGHS MILP, O(NK) Lagrangian Dual, Winner's Curse shrinkage
+│   │   └── visualizations.py           # Publication-grade empirical charts
 │   ├── docs/
 │   │   ├── EXECUTIVE_DECISION_REPORT.md
 │   │   └── METHODOLOGY.md
@@ -78,7 +79,7 @@ pip install -r requirements.txt
 # 2. Run automated verification suite (6 unit & invariant tests)
 pytest -v
 
-# 3. Reproduce Project 1 (Hillstrom 64k audit + Criteo 13.98M/1.5M scale + Multi-Tier OR)
+# 3. Reproduce Project 1 (Hillstrom 64k + Criteo 13.98M + Alibaba Lazada 1.11M + Multi-Tier OR)
 python -m project1_uplift_subsidy.run_pipeline
 
 # 4. Reproduce Project 2 (240-blind-anomaly eval + 400-random-% verifier audit + 5-way ablation)

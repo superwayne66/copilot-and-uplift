@@ -32,6 +32,11 @@ from project1_uplift_subsidy.src.data_loader import (
 )
 from project1_uplift_subsidy.src.eda_rfm import run_user_eda
 from project1_uplift_subsidy.src.hillstrom_audit import run_hillstrom_forensic_audit
+from project1_uplift_subsidy.src.lazada_debias import (
+    LAZADA_TEST,
+    LAZADA_TRAIN,
+    run_lazada_observational_debiasing,
+)
 from project1_uplift_subsidy.src.optimizer import run_track_b_multitier_coupon_optimization
 from project1_uplift_subsidy.src.uplift_models import (
     MultiArmDRLearner,
@@ -194,12 +199,20 @@ def main() -> None:
         figures_dir=figures_dir,
     )
 
+    # Optional Act III: Real Alibaba/Lazada 1.11M Observational Debiasing -> 181.7k True RCT
+    lazada_res = None
+    if LAZADA_TRAIN.exists() and LAZADA_TEST.exists():
+        print("[4b/5] Act III (Real Lazada 1.11M): Running Observational Debiasing -> 181.7k True RCT...")
+        lazada_res = run_lazada_observational_debiasing(LAZADA_TRAIN, LAZADA_TEST, seed=42)
+
     summary_payload = {
         "warehouse": wh_summary,
         "eda": eda_res,
         "ab_experiment": {k: v for k, v in ab_res.items() if k != "aa_pvals_visit"},
         "act1_hillstrom_forensic_audit": h_audit,
         "act2_criteo_13_98m_scale": {k: v for k, v in criteo_res.items() if k != "visit_qini_curves"},
+        "act3_lazada_1_11m_debiasing": lazada_res,
+        "act4_trackB_multitier_or": track_b_opt,
         "act3_trackB_multitier_or": track_b_opt,
         "runtime_seconds": round(time.perf_counter() - t0, 2),
     }
