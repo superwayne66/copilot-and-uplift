@@ -1,0 +1,48 @@
+{
+  "warehouse_period": {
+    "start": "2026-08-31",
+    "end": "2026-12-20",
+    "weeks": 16
+  },
+  "table_row_counts": {
+    "dim_users": 18000,
+    "dim_products": 100,
+    "dim_campaigns": 5,
+    "fact_sessions": 433582,
+    "fact_orders": 49184,
+    "fact_order_items": 49184
+  },
+  "headline_east_china_w16_vs_w15": {
+    "w15_gmv": 595455.55,
+    "w16_gmv": 464436.54,
+    "wow_change_pct": -22.0
+  },
+  "verified_simpsons_paradox_w10_vs_w9": {
+    "overall_cvr_w9_pct": 11.38,
+    "overall_cvr_w10_pct": 12.52,
+    "overall_delta_pp": 1.14,
+    "all_subgroups_strictly_decreased": true,
+    "segments": [
+      {
+        "user_segment": "沉睡召回客",
+        "w9_cvr": 7.36,
+        "w10_cvr": 7.01
+      },
+      {
+        "user_segment": "普通老客",
+        "w9_cvr": 11.14,
+        "w10_cvr": 9.28
+      },
+      {
+        "user_segment": "新客",
+        "w9_cvr": 8.66,
+        "w10_cvr": 7.57
+      },
+      {
+        "user_segment": "高价值老客",
+        "w9_cvr": 18.55,
+        "w10_cvr": 17.03
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+retriever_config,n_queries,recall_at_5_pct,mrr_at_5
+BM25_Sparse_Only,26,67.31,0.6391
+Dense_FAISS_BGE,26,48.4,0.7115
+Hybrid_RRF_NoRerank,26,60.26,0.7019
+Hybrid_RRF_Plus_BGE_Rerank,26,65.38,0.8314
