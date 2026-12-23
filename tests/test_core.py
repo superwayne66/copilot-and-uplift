@@ -9,6 +9,8 @@ import duckdb
 import numpy as np
 import pytest
 
+from project1_uplift_subsidy.src import visualizations
+from project1_uplift_subsidy.src.data_loader import PROJECT_DIR
 from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
 from project2_analytics_copilot.eval.rescore_saved_reports import rescore
@@ -276,3 +278,21 @@ def test_saved_scores_match_the_current_rules():
     again = rescore(json.loads(json.dumps(saved)), evidence, tasks)
     assert again["agent_ablation_uniform_5way"] == saved["agent_ablation_uniform_5way"]
     assert again["verifier_adversarial_audit"] == saved["verifier_adversarial_audit"]
+
+
+def test_charts_are_drawn_only_for_the_data_at_hand(tmp_path, monkeypatch):
+    """Without the raw Criteo file the pipeline passes the saved section, which has no Qini curves."""
+    keep = tmp_path / "08_lazada.png"
+    keep.write_bytes(b"x")
+    drawn = []
+    for name in [n for n in dir(visualizations) if n.startswith("plot_")]:
+        monkeypatch.setattr(visualizations, name, lambda *a, _name=name: drawn.append(_name))
+    saved = json.loads((PROJECT_DIR / "outputs" / "project1_results.json").read_text(encoding="utf-8"))
+    criteo = saved["act2_criteo_13_98m_scale"]
+
+    visualizations.generate_all_charts_v2({}, None, {}, criteo, {}, figures_dir=tmp_path)
+    assert "plot_criteo_ranking" not in drawn and "plot_criteo_policy_and_scaling" in drawn
+    drawn.clear()
+    visualizations.generate_all_charts_v2({}, None, {}, None, {}, figures_dir=tmp_path)
+    assert drawn and not [n for n in drawn if "criteo" in n]
+    assert keep.exists()  # figures of skipped acts are left alone

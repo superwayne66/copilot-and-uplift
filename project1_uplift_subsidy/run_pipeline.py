@@ -1,28 +1,30 @@
-"""One-command reproducible runner for Project 1 (Scientifically Audited 3-Act Pipeline):
-  - Act I  (Real Hillstrom RCT, N=64,000, 3 arms):
-      DuckDB SQL Warehouse -> EDA/RFM -> A/B Suite (SRM, 1000x A/A, SMD, Bootstrap, ML-CUPED, HTE+FDR)
-      -> Forensic Full-64k 6-Seed Cross-Fitted Audit (DR-OPE vs SNIPS, Power Forensics ~930k needed,
-         1-Line Rule vs ML on Visits, 1500x Paired Bootstrap Qini)
-  - Act II (Real Criteo Uplift v2.1, N=13,979,592 rows -> 1.5M Stratified Experiment):
-      Full 13.98M DuckDB Out-of-Core Audit -> 1M Train / 500k Held-Out Test (Naive/S/T/X/DR-Learner)
-      -> Paired Bootstrap Qini (p<0.001) -> Strictly Monotonic Deciles & CATE Calibration
-      -> DR-OPE Budget Policy Lift + Lagrangian Dual O(N*K) 1M-User Scalability
-  - Act III (Explicitly Labeled Semi-Synthetic Multi-Tier 5/10/20 RMB Calibration):
-      Fair Baseline Benchmark (incl. Blanket 5 RMB & Exclude-Champions 5 RMB Rule)
-      -> Exact HiGHS MILP vs Lagrangian Dual Scalability -> Winner's Curse Shrinkage -> 2D Sensitivity
+"""Run Project 1 end to end. Hillstrom ships with the repository, so a fresh clone runs without downloads.
+
+  Act I    Hillstrom RCT, 64,000 users: warehouse, RFM, A/B diagnostics, six cross-fitted runs, one-line rule vs ML
+  Act II   Criteo uplift v2.1, 13,979,592 rows: full audit, then 1.5M rows for model comparison and policy value
+  Act III  Alibaba Lazada vouchers: models trained on 926,669 biased log rows, tested on a 181,669-user RCT
+  Act IV   Simulated 5/10/20 RMB coupons on Hillstrom covariates: budget allocation, MILP vs Lagrangian dual
+
+Acts II and III need files that are too large for the repository. When one is missing, its act is skipped and
+the results saved in outputs/ are kept:
+  data/raw/criteo-uplift-v2.1.csv.gz
+      https://huggingface.co/datasets/criteo/criteo-uplift/resolve/main/criteo-research-uplift-v2.1.csv.gz
+  data/raw/lazada/lzd_data_public/full_trainset.csv and full_testset.csv
+      https://github.com/kailiang-zhong/DESCN (data/Lazada_dataset)
 """
 from __future__ import annotations
 
 import json
 import time
 from pathlib import Path
+from typing import Dict
 
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from project1_uplift_subsidy.src.ab_experiment import run_full_ab_suite
-from project1_uplift_subsidy.src.criteo_scale import run_criteo_industrial_experiment
+from project1_uplift_subsidy.src.criteo_scale import CRITEO_GZ_PATH, run_criteo_industrial_experiment
 from project1_uplift_subsidy.src.data_loader import (
     PROJECT_DIR,
     build_multitier_coupon_dataset,
@@ -45,6 +47,29 @@ from project1_uplift_subsidy.src.uplift_models import (
 from project1_uplift_subsidy.src.visualizations import generate_all_charts_v2
 
 
+def _run_criteo(tables_dir: Path) -> Dict[str, object]:
+    res = run_criteo_industrial_experiment(sample_n=1_500_000, test_n=500_000, seed=42)
+    pd.DataFrame(res["visit_model_comparison"]).to_csv(tables_dir / "act2_criteo_model_comparison.csv", index=False)
+    pd.DataFrame(res["cate_calibration"]["deciles"]).to_csv(tables_dir / "act2_criteo_deciles_calibration.csv", index=False)
+    pd.DataFrame(res["budget_policy_drope_comparison"]).to_csv(tables_dir / "act2_criteo_drope_policies.csv", index=False)
+    pq = res["paired_bootstrap_qini_best_vs_naive"]
+    print(
+        f"      Criteo 13.98M Audited | Best Causal ({res['best_causal_model_visit']}) vs Naive Paired Qini Diff = "
+        f"{pq['qini_diff']:+.1f} (95% CI [{pq['ci95_low']:+.1f}, {pq['ci95_high']:+.1f}], p={pq['p_value_two_sided']:.4f})"
+    )
+    print(
+        f"      Decile Spearman rho = {res['cate_calibration']['decile_spearman_rho']:.3f} | "
+        f"Lagrangian Dual 1M users solve = {res['lagrangian_dual_1m_benchmark']['solve_1m_users_ms']:.1f} ms"
+    )
+    for row in res["budget_policy_drope_comparison"]:
+        print(
+            f"      Top {row['targeting_cap_pct']:2d}% Cap | Causal=+{row['causal_inc_visits_per_100']:.3f} vs "
+            f"Naive=+{row['naive_inc_visits_per_100']:.3f} ({row['lift_vs_naive_pct']:+.1f}%, p={row['paired_vs_naive_p']:.4g}) | "
+            f"DR-OPE SE Reduction vs SNIPS={row['dr_ope_se_reduction_vs_snips_pct']:+.1f}%"
+        )
+    return res
+
+
 def main() -> None:
     t0 = time.perf_counter()
     outputs_dir = PROJECT_DIR / "outputs"
@@ -53,6 +78,8 @@ def main() -> None:
     outputs_dir.mkdir(parents=True, exist_ok=True)
     tables_dir.mkdir(parents=True, exist_ok=True)
     figures_dir.mkdir(parents=True, exist_ok=True)
+    results_path = outputs_dir / "project1_results.json"
+    saved = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else {}
 
     print("=" * 82)
     print("PROJECT 1 (AUDITED V2): CAUSAL UPLIFT FORENSICS, CRITEO 13.98M & LAGRANGIAN DUAL")
@@ -97,29 +124,15 @@ def main() -> None:
     pd.DataFrame(cf6["seed_details"]).to_csv(tables_dir / "act1_hillstrom_6seed_audit.csv", index=False)
 
     # 3. Act II: Real Criteo Uplift v2.1 (13.98M Out-of-Core Audit + 1.5M Experiment)
-    print("[3/5] Act II: Running Real Criteo Uplift v2.1 (13.98M audit + 1.5M uplift & DR-OPE + 1M Dual)...")
-    criteo_res = run_criteo_industrial_experiment(sample_n=1_500_000, test_n=500_000, seed=42)
-    pd.DataFrame(criteo_res["visit_model_comparison"]).to_csv(tables_dir / "act2_criteo_model_comparison.csv", index=False)
-    pd.DataFrame(criteo_res["cate_calibration"]["deciles"]).to_csv(tables_dir / "act2_criteo_deciles_calibration.csv", index=False)
-    pd.DataFrame(criteo_res["budget_policy_drope_comparison"]).to_csv(tables_dir / "act2_criteo_drope_policies.csv", index=False)
-    pq_c = criteo_res["paired_bootstrap_qini_best_vs_naive"]
-    print(
-        f"      Criteo 13.98M Audited | Best Causal ({criteo_res['best_causal_model_visit']}) vs Naive Paired Qini Diff = "
-        f"{pq_c['qini_diff']:+.1f} (95% CI [{pq_c['ci95_low']:+.1f}, {pq_c['ci95_high']:+.1f}], p={pq_c['p_value_two_sided']:.4f})"
-    )
-    print(
-        f"      Decile Spearman rho = {criteo_res['cate_calibration']['decile_spearman_rho']:.3f} | "
-        f"Lagrangian Dual 1M users solve = {criteo_res['lagrangian_dual_1m_benchmark']['solve_1m_users_ms']:.1f} ms"
-    )
-    for row in criteo_res["budget_policy_drope_comparison"]:
-        print(
-            f"      Top {row['targeting_cap_pct']:2d}% Cap | Causal=+{row['causal_inc_visits_per_100']:.3f} vs "
-            f"Naive=+{row['naive_inc_visits_per_100']:.3f} ({row['lift_vs_naive_pct']:+.1f}%, p={row['paired_vs_naive_p']:.4g}) | "
-            f"DR-OPE SE Reduction vs SNIPS={row['dr_ope_se_reduction_vs_snips_pct']:+.1f}%"
-        )
+    if CRITEO_GZ_PATH.exists():
+        print("[3/5] Act II: Running Real Criteo Uplift v2.1 (13.98M audit + 1.5M uplift & DR-OPE)...")
+        criteo_res = _run_criteo(tables_dir)
+    else:
+        criteo_res = saved.get("act2_criteo_13_98m_scale")
+        print(f"[3/5] Act II skipped: {CRITEO_GZ_PATH.name} not found. {'Keeping the saved results.' if criteo_res else ''}")
 
-    # 4. Act III: Track B Fair-Baseline Multi-Tier (5/10/20 RMB) + MILP vs Dual + Winner's Curse Shrinkage
-    print("[4/5] Act III: Running Track B Fair-Baseline Multi-Tier MILP vs Lagrangian Dual & Shrinkage...")
+    # 4. Act IV: simulated 5/10/20 RMB coupons: fair baselines, MILP vs dual, uncertainty shrinkage
+    print("[4/5] Act IV: Running simulated multi-tier coupons (baselines, MILP vs Lagrangian dual, shrinkage)...")
     X_all, _ = prepare_model_matrix(df)
     strat = df["treatment_arm"].astype(str) + "_" + df["conversion"].astype(str)
     tr_idx, te_idx = train_test_split(df.index.to_numpy(), test_size=0.20, random_state=42, stratify=strat)
@@ -188,8 +201,8 @@ def main() -> None:
     sim_export["naive_score"] = np.round(naive_b_scores, 5)
     sim_export.to_parquet(outputs_dir / "trackB_test_predictions.parquet", index=False)
 
-    # 5. Generate 7 Honest Publication-Grade Charts & Save Unified JSON
-    print("[5/5] Generating 7 publication-grade charts & saving project1_results.json...")
+    # 5. Charts for the acts that ran, and one JSON with every act's results
+    print("[5/5] Drawing charts and saving project1_results.json...")
     generate_all_charts_v2(
         ab_results=ab_res,
         balance_df=balance_df,
@@ -199,30 +212,31 @@ def main() -> None:
         figures_dir=figures_dir,
     )
 
-    # Optional Act III: Real Alibaba/Lazada 1.11M Observational Debiasing -> 181.7k True RCT
-    lazada_res = None
+    # Act III: Alibaba Lazada, biased logs -> RCT (writes its own tables, figure 08 and JSON)
     if LAZADA_TRAIN.exists() and LAZADA_TEST.exists():
-        print("[4b/5] Act III (Real Lazada 1.11M): Running Observational Debiasing -> 181.7k True RCT...")
+        print("[+] Act III: Running Lazada debiasing (926,669 biased log rows -> 181,669-user RCT)...")
         lazada_res = run_lazada_observational_debiasing(LAZADA_TRAIN, LAZADA_TEST, seed=42)
+    else:
+        lazada_path = outputs_dir / "lazada_debiasing_results.json"
+        lazada_res = json.loads(lazada_path.read_text(encoding="utf-8")) if lazada_path.exists() else None
+        print(f"[+] Act III skipped: Lazada CSV files not found. {'Keeping the saved results.' if lazada_res else ''}")
 
     summary_payload = {
         "warehouse": wh_summary,
         "eda": eda_res,
         "ab_experiment": {k: v for k, v in ab_res.items() if k != "aa_pvals_visit"},
         "act1_hillstrom_forensic_audit": h_audit,
-        "act2_criteo_13_98m_scale": {k: v for k, v in criteo_res.items() if k != "visit_qini_curves"},
+        "act2_criteo_13_98m_scale": {k: v for k, v in (criteo_res or {}).items() if k != "visit_qini_curves"} or None,
         "act3_lazada_1_11m_debiasing": lazada_res,
         "act4_trackB_multitier_or": track_b_opt,
         "act3_trackB_multitier_or": track_b_opt,
         "runtime_seconds": round(time.perf_counter() - t0, 2),
     }
-    (outputs_dir / "project1_results.json").write_text(
-        json.dumps(summary_payload, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    results_path.write_text(json.dumps(summary_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print("=" * 82)
     print(f"PROJECT 1 V2 COMPLETE in {summary_payload['runtime_seconds']:.1f}s!")
-    print("Act III Track B Fair Baselines (DR-OPE Monthly Profit | True DGP Profit):")
+    print("Act IV simulated coupons (DR-OPE monthly profit | simulator's true profit):")
     for pname, pv in track_b_opt["policy_comparison"].items():
         print(
             f"  - {pname:36s} | DR-OPE=¥{pv['dr_ope_monthly_profit_rmb_m']:5.2f}M "

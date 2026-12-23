@@ -1,16 +1,17 @@
-"""Honest, publication-quality visualizations for Project 1 (3-Act Scientific Structure):
-  01: Hillstrom A/B Diagnostics (A/A Uniformity + SMD Love Plot + Absolute CUPED vs ML-CUPED)
-  02: Act I Forensic Audit (6-Seed Cross-Fitted Spend CIs Spanning 0 + 1-Line Rule vs ML on Visits)
-  03: Act II Criteo 1.5M Real RCT (Qini Curves w/ Paired Bootstrap p<0.001 + Monotonic Deciles & Calibration)
-  04: Act II DR-OPE Policy Lift (20%/30%/50% Caps) + Lagrangian Dual O(N*K) 1M-User Scalability
-  05: Act III Track B Fair Baselines (incl. Blanket 5 RMB & Exclude-Champions 5 RMB) + Winner's Curse Shrinkage
-  06: Act III Track B RFM Optimal Tier Allocation & Budget Efficient Frontier
-  07: Act III Track B 2D Sensitivity Stress Test (Gross Margin x Subsidy Cost Multiplier)
+"""Figures for Project 1. Each function writes one file; generate_all_charts_v2 draws those whose data is present.
+  01: Hillstrom A/B diagnostics (A/A uniformity, covariate balance, CUPED vs ML-CUPED)
+  02: Act I   six cross-fitted runs whose confidence intervals all include 0; one-line rule vs ML on visits
+  03: Act II  Criteo: Qini curves, deciles and calibration. Uplift ties the plain visit model (p = 0.99)
+  04: Act II  Criteo policy value under coverage caps; solver time from 12.8k to 1M users
+  05: Act IV  simulated coupons: policy comparison and uncertainty shrinkage
+  06: Act IV  coupon mix by RFM segment and budget frontier
+  07: Act IV  sensitivity to gross margin and coupon cost
+  (08, Act III Lazada, is drawn by lazada_debias.py)
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 import matplotlib
 
@@ -24,7 +25,7 @@ plt.rcParams["figure.dpi"] = 180
 plt.rcParams["savefig.dpi"] = 200
 plt.rcParams["axes.spines.top"] = False
 plt.rcParams["axes.spines.right"] = False
-plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "Noto Sans CJK SC", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 PALETTE = {
@@ -43,18 +44,28 @@ def generate_all_charts_v2(
     ab_results: Dict[str, object],
     balance_df: pd.DataFrame,
     hillstrom_audit: Dict[str, object],
-    criteo_res: Dict[str, object],
+    criteo_res: Optional[Dict[str, object]],
     track_b_res: Dict[str, object],
     figures_dir: Path,
 ) -> None:
-    figures_dir.mkdir(parents=True, exist_ok=True)
-    # Remove any obsolete figure filenames from earlier run
-    for old_f in figures_dir.glob("*.png"):
-        old_f.unlink()
+    """Redraw every figure whose data is available and leave the others alone.
 
-    # ------------------------------------------------------------------
-    # 01. Hillstrom A/B Diagnostics: A/A + SMD Love Plot + Absolute CUPED
-    # ------------------------------------------------------------------
+    criteo_res may be the section saved in project1_results.json. It has no Qini curves (they are too large
+    to store), so figure 03 is only redrawn when the raw Criteo file was processed in this run.
+    """
+    figures_dir.mkdir(parents=True, exist_ok=True)
+    plot_ab_diagnostics(ab_results, balance_df, figures_dir)
+    plot_hillstrom_audit(hillstrom_audit, figures_dir)
+    if criteo_res and "visit_qini_curves" in criteo_res:
+        plot_criteo_ranking(criteo_res, figures_dir)
+    if criteo_res:
+        plot_criteo_policy_and_scaling(criteo_res, track_b_res, figures_dir)
+    plot_act4_policies(track_b_res, figures_dir)
+    plot_act4_allocation(track_b_res, figures_dir)
+    plot_act4_sensitivity(track_b_res, figures_dir)
+
+
+def plot_ab_diagnostics(ab_results: Dict[str, object], balance_df: pd.DataFrame, figures_dir: Path) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
     aa = ab_results["aa_simulation"]
     axes[0].hist(ab_results["aa_pvals_visit"], bins=20, density=True, color=PALETTE["blue"], alpha=0.75, edgecolor="white")
@@ -89,9 +100,8 @@ def generate_all_charts_v2(
     fig.savefig(figures_dir / "01_ab_diagnostics_aa_smd_cuped.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # 02. Act I Hillstrom 64k Forensic Audit: 6-Seed CIs + 1-Line Rule vs ML
-    # ------------------------------------------------------------------
+
+def plot_hillstrom_audit(hillstrom_audit: Dict[str, object], figures_dir: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(15, 5.2))
     cf6 = hillstrom_audit["cross_fitted_6seed_spend_audit"]
     sd_df = pd.DataFrame(cf6["seed_details"])
@@ -143,9 +153,8 @@ def generate_all_charts_v2(
     fig.savefig(figures_dir / "02_hillstrom_forensic_audit.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # 03. Act II Criteo 1.5M Real RCT: Qini Curves + Monotonic Deciles & Calibration
-    # ------------------------------------------------------------------
+
+def plot_criteo_ranking(criteo_res: Dict[str, object], figures_dir: Path) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(17.5, 5.0))
     q_curves = criteo_res["visit_qini_curves"]
     pq = criteo_res["paired_bootstrap_qini_best_vs_naive"]
@@ -181,7 +190,7 @@ def generate_all_charts_v2(
     axes[0].legend(frameon=True, facecolor="white", fontsize=8.0, loc="lower right")
     axes[0].grid(alpha=0.22)
 
-    # 3b: Strictly Monotonic Deciles on 500k Real Criteo
+    # 3b: Empirical uplift by predicted decile (decile 10 rebounds, so not strictly monotonic)
     cal = criteo_res["cate_calibration"]
     dec_df = pd.DataFrame(cal["deciles"])
     bar_cols = [PALETTE["teal"] if d <= 3 else (PALETTE["blue"] if u > 0 else PALETTE["red"]) for d, u in zip(dec_df["decile"], dec_df["empirical_uplift"])]
@@ -191,7 +200,7 @@ def generate_all_charts_v2(
     axes[1].set_xlabel("Predicted Uplift Decile (1 = Highest)")
     axes[1].set_ylabel("Empirical Visit Uplift (pp ± 95% CI)")
     axes[1].set_title(
-        f"Real Criteo 500k Decile Monotonicity\nSpearman ρ = {cal['decile_spearman_rho']:.3f} (p = {cal['decile_spearman_p']:.2e})",
+        f"Real Criteo 500k: Uplift by Predicted Decile\nSpearman ρ = {cal['decile_spearman_rho']:.3f} (p = {cal['decile_spearman_p']:.2e})",
         fontsize=10.0,
         fontweight="bold",
     )
@@ -216,9 +225,9 @@ def generate_all_charts_v2(
     fig.savefig(figures_dir / "03_criteo_1_5m_qini_and_deciles.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # 04. Act II Real Criteo DR-OPE Policy Lift + Lagrangian Dual 1M Scalability
-    # ------------------------------------------------------------------
+
+def plot_criteo_policy_and_scaling(criteo_res: Dict[str, object], track_b_res: Dict[str, object], figures_dir: Path) -> None:
+    best_m = criteo_res["best_causal_model_visit"]
     fig, axes = plt.subplots(1, 2, figsize=(15, 5.0))
     bp = pd.DataFrame(criteo_res["budget_policy_drope_comparison"])
     x_b = np.arange(len(bp)); w_b = 0.25
@@ -247,7 +256,6 @@ def generate_all_charts_v2(
 
     # 4b: MILP vs Lagrangian Dual Runtime Scaling
     sc_df = pd.DataFrame(track_b_res["scalability_benchmark"])
-    dual_1m = criteo_res["lagrangian_dual_1m_benchmark"]
     n_sizes = [12_800, 100_000, 500_000, 1_000_000]
     dual_ms = [float(sc_df.loc[sc_df["n_users"] == n_u, "lagrangian_dual_ms"].iloc[0]) for n_u in n_sizes]
     milp_12k = float(sc_df.loc[sc_df["n_users"] == 12_800, "milp_exact_ms"].iloc[0])
@@ -271,9 +279,8 @@ def generate_all_charts_v2(
     fig.savefig(figures_dir / "04_criteo_drope_policy_and_scalability.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # 05. Act III Track B Fair Baselines + Winner's Curse Shrinkage
-    # ------------------------------------------------------------------
+
+def plot_act4_policies(track_b_res: Dict[str, object], figures_dir: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(15.5, 5.2))
     pol_b = track_b_res["policy_comparison"]
     pb_keys = [
@@ -310,9 +317,8 @@ def generate_all_charts_v2(
     fig.savefig(figures_dir / "05_trackB_fair_baselines_and_winners_curse.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # 06. Track B RFM Optimal Allocation & Budget Efficient Frontier
-    # ------------------------------------------------------------------
+
+def plot_act4_allocation(track_b_res: Dict[str, object], figures_dir: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(15.5, 5.2))
     rfm_mix = pd.DataFrame(track_b_res["rfm_tier_allocation_pct"]).set_index("rfm_segment")
     rfm_mix.plot(kind="barh", stacked=True, ax=axes[0], color=[PALETTE["light"], "#93C5FD", PALETTE["blue"], PALETTE["navy"]], edgecolor="white")
@@ -335,9 +341,8 @@ def generate_all_charts_v2(
     fig.savefig(figures_dir / "06_trackB_rfm_allocation_and_frontier.png", bbox_inches="tight")
     plt.close(fig)
 
-    # ------------------------------------------------------------------
-    # 07. Track B 2D Sensitivity Heatmap
-    # ------------------------------------------------------------------
+
+def plot_act4_sensitivity(track_b_res: Dict[str, object], figures_dir: Path) -> None:
     sens_df = pd.DataFrame(track_b_res["sensitivity_2d"])
     piv_profit = sens_df.pivot(index="gross_margin_pct", columns="cost_multiplier", values="monthly_inc_profit_rmb_m")
     piv_iroi = sens_df.pivot(index="gross_margin_pct", columns="cost_multiplier", values="iroi")
