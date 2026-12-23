@@ -1,12 +1,17 @@
-"""Statistically Gated Multi-Dimensional Root Cause Attribution Engine:
-  1. Exact 4-Factor GMV Decomposition: LMDI (zero residual) + Exact 4! Shapley Value
-  2. Statistical Significance Gating (Leave-One-Out Relative Change Z-Test + BH-FDR):
-       - Eliminates false alarms on normal/null weeks (slashing FPR from 40/40 to ~2-3/40)
-       - Boosts root-cause precision from ~18% to ~90%+ on 240 blind random anomalies!
-  3. Dedicated True Simpson's Paradox Detector (overall CVR rises while all subgroups fall)
-  4. Temporal Causality Guard: strictly distinguishes Pre-Order Causal Mechanisms
-     (e.g., `pdp_eta_days` jump on PDP, `cart_to_pay` SDK drop) from Post-Order Co-occurring
-     Symptoms (e.g., `shipping_delay_hours`, `is_complaint` — cannot cause same-week pre-checkout CVR!)
+"""Multi-dimensional root-cause attribution with a significance gate:
+  1. 4-factor GMV decomposition (UV, user CVR, order frequency, AOV): LMDI (zero residual) + exact Shapley.
+  2. Gate: a slice is only named when its own week-over-week change exceeds its sampling noise,
+     z >= 3 and BH-FDR q < 0.05 within its dimension. The noise estimate depends on the metric:
+       - GMV: order count against the rest of the scope (leave-one-out, Poisson)
+       - AOV: Welch standard error from the slice's own order values
+       - gross margin: delta-method standard error of profit / GMV from the slice's own orders
+       - refund rate, CVR: two-proportion z
+     Measured false-alarm and recall rates per metric are in outputs/project2_eval_results.json
+     ("engine_check_by_metric", see blind_eval.py).
+  3. Simpson's paradox check (overall CVR rises while every user segment falls).
+  4. Timing check: separates pre-order mechanisms (promised delivery time on the product page, cart-to-pay)
+     from symptoms that appear after the order (shipping delay, complaints) and so cannot explain
+     the same week's conversion.
 """
 from __future__ import annotations
 
@@ -83,6 +88,40 @@ def _prop_z_test(k1: float, n1: float, k0: float, n0: float) -> Dict[str, float]
     }
 
 
+MIN_ORDERS_PER_WEEK_FOR_TEST = 20  # below this a slice's own spread is too poorly estimated, so it is never flagged
+
+
+def _num(x: object) -> float:
+    """SQL NULL / NaN -> 0.0."""
+    v = float(x) if x is not None else 0.0
+    return v if np.isfinite(v) else 0.0
+
+
+def _aov_change_z(gmv_b: float, n_b: float, var_b: float, gmv_c: float, n_c: float, var_c: float) -> float:
+    """Welch z for a slice's change in average order value, using the slice's own order-value variance."""
+    if min(n_b, n_c) < MIN_ORDERS_PER_WEEK_FOR_TEST:
+        return 0.0
+    se = np.sqrt(var_b / n_b + var_c / n_c)
+    return float((gmv_c / n_c - gmv_b / n_b) / se) if se > 0 else 0.0
+
+
+def _margin_change_z(week_b: Dict[str, float], week_c: Dict[str, float]) -> float:
+    """z for a slice's change in gross margin.
+
+    Margin is a ratio of sums (profit / GMV), so its variance comes from the per-order residual
+    e_i = profit_i - margin * gmv_i (delta method): Var(margin) = sum(e_i^2) / (sum gmv)^2.
+    """
+    if min(week_b["n"], week_c["n"]) < MIN_ORDERS_PER_WEEK_FOR_TEST or min(week_b["gmv"], week_c["gmv"]) <= 0:
+        return 0.0
+    margin, var = {}, 0.0
+    for name, w in (("b", week_b), ("c", week_c)):
+        m = w["gp"] / w["gmv"]
+        margin[name] = m
+        resid_ss = w["gp_sq"] - 2.0 * m * w["gp_gmv"] + m * m * w["gmv_sq"]
+        var += max(resid_ss, 0.0) / w["gmv"] ** 2
+    return float((margin["c"] - margin["b"]) / np.sqrt(var)) if var > 0 else 0.0
+
+
 def run_period_attribution(
     week_curr: int,
     week_base: int,
@@ -91,11 +130,14 @@ def run_period_attribution(
     db_path: Path | str = DB_PATH,
     use_significance_gate: bool = True,
     z_threshold: float = 3.0,
+    con: Optional[duckdb.DuckDBPyConnection] = None,  # use this open connection instead of db_path (tests, blind_eval)
 ) -> Dict[str, object]:
     """Run full statistical anomaly detection, LMDI + Shapley 4-factor decomposition,
     Leave-One-Out Z-Test + BH-FDR gated root-cause identification, Simpson's Paradox check,
     and temporal causality separation (Pre-Order vs Post-Order)."""
-    con = duckdb.connect(str(db_path), read_only=True)
+    own_con = con is None
+    if con is None:
+        con = duckdb.connect(str(db_path), read_only=True)
     reg_filter_o = f"AND o.region = '{region}'" if region else ""
     reg_filter_s = f"AND s.region = '{region}'" if region else ""
 
@@ -297,6 +339,14 @@ def run_period_attribution(
                     SUM(CASE WHEN o.week_num = {week_curr} AND o.order_status IN ('completed','paid') THEN 1 ELSE 0 END) AS orders_curr,
                     SUM(CASE WHEN o.week_num = {week_base} AND o.order_status IN ('completed','paid') THEN oi.item_gmv - oi.item_cost ELSE 0 END) AS gp_base,
                     SUM(CASE WHEN o.week_num = {week_curr} AND o.order_status IN ('completed','paid') THEN oi.item_gmv - oi.item_cost ELSE 0 END) AS gp_curr,
+                    VAR_SAMP(CASE WHEN o.week_num = {week_base} AND o.order_status IN ('completed','paid') THEN oi.item_gmv END) AS gmv_var_base,
+                    VAR_SAMP(CASE WHEN o.week_num = {week_curr} AND o.order_status IN ('completed','paid') THEN oi.item_gmv END) AS gmv_var_curr,
+                    SUM(CASE WHEN o.week_num = {week_base} AND o.order_status IN ('completed','paid') THEN POWER(oi.item_gmv, 2) END) AS gmv_sq_base,
+                    SUM(CASE WHEN o.week_num = {week_curr} AND o.order_status IN ('completed','paid') THEN POWER(oi.item_gmv, 2) END) AS gmv_sq_curr,
+                    SUM(CASE WHEN o.week_num = {week_base} AND o.order_status IN ('completed','paid') THEN POWER(oi.item_gmv - oi.item_cost, 2) END) AS gp_sq_base,
+                    SUM(CASE WHEN o.week_num = {week_curr} AND o.order_status IN ('completed','paid') THEN POWER(oi.item_gmv - oi.item_cost, 2) END) AS gp_sq_curr,
+                    SUM(CASE WHEN o.week_num = {week_base} AND o.order_status IN ('completed','paid') THEN (oi.item_gmv - oi.item_cost) * oi.item_gmv END) AS gp_gmv_base,
+                    SUM(CASE WHEN o.week_num = {week_curr} AND o.order_status IN ('completed','paid') THEN (oi.item_gmv - oi.item_cost) * oi.item_gmv END) AS gp_gmv_curr,
                     SUM(CASE WHEN o.week_num = {week_base} AND o.order_status = 'refunded' THEN 1 ELSE 0 END) AS ref_n_base,
                     SUM(CASE WHEN o.week_num = {week_base} AND o.order_status != 'cancelled' THEN 1 ELSE 0 END) AS ref_d_base,
                     SUM(CASE WHEN o.week_num = {week_curr} AND o.order_status = 'refunded' THEN 1 ELSE 0 END) AS ref_n_curr,
@@ -337,13 +387,15 @@ def run_period_attribution(
                     aov_b = gb / max(ob, 1.0)
                     aov_c = gc / max(oc, 1.0)
                     aov_wow = (aov_c - aov_b) / max(aov_b, 1e-6) * 100.0
-                    aov_se = aov_b * 0.45 * np.sqrt(1.0 / max(ob, 1.0) + 1.0 / max(oc, 1.0))
-                    z_aov = (aov_c - aov_b) / max(aov_se, 1e-6)
+                    z_aov = _aov_change_z(gb, ob, _num(r["gmv_var_base"]), gc, oc, _num(r["gmv_var_curr"]))
 
                     mb = (float(r["gp_base"]) / gb * 100.0) if gb > 0 else 0.0
                     mc = (float(r["gp_curr"]) / gc * 100.0) if gc > 0 else 0.0
                     margin_delta = mc - mb
-                    z_margin = margin_delta / (10.0 * np.sqrt(1.0 / max(ob, 1.0) + 1.0 / max(oc, 1.0)))
+                    z_margin = _margin_change_z(
+                        {"n": ob, "gmv": gb, "gp": _num(r["gp_base"]), "gmv_sq": _num(r["gmv_sq_base"]), "gp_sq": _num(r["gp_sq_base"]), "gp_gmv": _num(r["gp_gmv_base"])},
+                        {"n": oc, "gmv": gc, "gp": _num(r["gp_curr"]), "gmv_sq": _num(r["gmv_sq_curr"]), "gp_sq": _num(r["gp_sq_curr"]), "gp_gmv": _num(r["gp_gmv_curr"])},
+                    )
 
                     del_b = float(r["delay_base"] or 0.0) * 100.0
                     del_c = float(r["delay_curr"] or 0.0) * 100.0
@@ -583,7 +635,8 @@ def run_period_attribution(
             """
         ).fetchdf()
     finally:
-        con.close()
+        if own_con:
+            con.close()
 
     # Evaluate Simpson's Paradox mathematically
     tot_sb, tot_sc = float(simp_df["n_b"].sum()), float(simp_df["n_c"].sum())

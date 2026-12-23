@@ -10,6 +10,8 @@ import pytest
 from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
 from project2_analytics_copilot.src.attribution_engine import (
+    _aov_change_z,
+    _margin_change_z,
     exact_shapley_multiplicative_decomp,
     lmdi_multiplicative_decomp,
     run_period_attribution,
@@ -105,3 +107,42 @@ def test_true_simpsons_paradox_in_warehouse():
     assert simp["is_true_simpsons_paradox"] is True
     assert simp["overall_cvr_delta_pp"] > 0
     assert all(s["cvr_delta_pp"] < 0 for s in simp["segments"])
+
+
+def test_aov_and_margin_z_stay_quiet_on_pure_noise_and_react_to_real_shifts():
+    """Order values are heavy-tailed, so the standard error has to come from the data, not a fixed CV."""
+    rng = np.random.default_rng(0)
+    n_sim, n_orders = 2000, 80
+
+    def week(aov_factor=1.0, margin_shift=0.0):
+        gmv = rng.lognormal(5.5, 0.9, n_orders) * aov_factor
+        profit = gmv * (rng.choice([0.15, 0.30, 0.50], n_orders) - margin_shift)
+        return gmv, profit
+
+    def aov_z(a, b):
+        return _aov_change_z(a.sum(), len(a), a.var(ddof=1), b.sum(), len(b), b.var(ddof=1))
+
+    def margin_z(a, b):
+        w = [dict(n=len(g), gmv=g.sum(), gp=p.sum(), gmv_sq=(g**2).sum(), gp_sq=(p**2).sum(), gp_gmv=(p * g).sum()) for g, p in (a, b)]
+        return _margin_change_z(*w)
+
+    null = [(week(), week()) for _ in range(n_sim)]
+    assert np.mean([abs(aov_z(a[0], b[0])) >= 3 for a, b in null]) < 0.01
+    assert np.mean([abs(margin_z(a, b)) >= 3 for a, b in null]) < 0.01
+
+    shifted = [(week(), week(aov_factor=0.45, margin_shift=0.15)) for _ in range(200)]
+    assert np.mean([aov_z(a[0], b[0]) <= -3 for a, b in shifted]) > 0.8
+    assert np.mean([margin_z(a, b) <= -3 for a, b in shifted]) > 0.8
+
+
+@pytest.mark.parametrize("metric,max_flagged", [("aov", 3), ("margin", 5)])
+def test_clean_weeks_are_rarely_flagged(metric, max_flagged):
+    """Nothing is injected in weeks 1-9; with the old fixed standard errors 16 (AOV) and 10 (margin) of 40 fired."""
+    if not DB_PATH.exists():
+        pytest.skip("Warehouse DB not built yet")
+    flagged = sum(
+        bool(run_period_attribution(w + 1, w, region=r, metric_focus=metric)["verified_root_causes"])
+        for w in range(1, 9)
+        for r in ("华东", "华南", "华北", "西南", "华中")
+    )
+    assert flagged <= max_flagged
