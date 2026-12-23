@@ -704,23 +704,6 @@ def run_period_attribution(
             }
         )
 
-    # Also add gated device funnel root cause when metric_focus == "cvr"
-    if metric_focus == "cvr":
-        existing_pairs = {(c["dimension"], c["value"]) for c in verified_structured_causes}
-        for fd in funnel_by_device:
-            if fd["cvr_z"] <= -z_threshold and ("device", fd["device"]) not in existing_pairs:
-                verified_structured_causes.insert(
-                    0,
-                    {
-                        "dimension": "device",
-                        "value": fd["device"],
-                        "z_score": round(-fd["cvr_z"], 3),
-                        "fdr_q": 0.0,
-                        "cvr_delta_pp": fd["cvr_delta_pp"],
-                        "cart_to_pay_delta_pp": fd["cart_to_pay_delta_pp"],
-                    },
-                )
-
     # Temporal Causality Classification (strictly separating Pre-Order Cause vs Post-Order Symptom!)
     pre_order_causes = []
     post_order_symptoms = []

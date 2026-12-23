@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 
+import duckdb
 import numpy as np
 import pytest
 
@@ -146,3 +147,25 @@ def test_clean_weeks_are_rarely_flagged(metric, max_flagged):
         for r in ("华东", "华南", "华北", "西南", "华中")
     )
     assert flagged <= max_flagged
+
+
+def test_cvr_cause_in_one_segment_does_not_drag_in_devices():
+    """Half of one segment's conversions are removed; every device then dips a little, but none is the cause."""
+    if not DB_PATH.exists():
+        pytest.skip("Warehouse DB not built yet")
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{DB_PATH}' AS wh (READ_ONLY)")
+    con.execute("CREATE TABLE fact_orders AS SELECT * FROM wh.fact_orders WHERE week_num IN (2, 3)")
+    con.execute("CREATE TABLE fact_order_items AS SELECT i.* FROM wh.fact_order_items i JOIN fact_orders o USING (order_id)")
+    con.execute(
+        """
+        CREATE TABLE fact_sessions AS
+        SELECT * REPLACE (CASE WHEN week_num = 3 AND user_segment = '高价值老客' AND hash(session_id) % 2 = 0
+                               THEN 0 ELSE is_converted END AS is_converted)
+        FROM wh.fact_sessions WHERE week_num IN (2, 3)
+        """
+    )
+    causes = run_period_attribution(3, 2, metric_focus="cvr", con=con)["verified_root_causes"]
+    con.close()
+    assert ("user_segment", "高价值老客") in {(c["dimension"], c["value"]) for c in causes}
+    assert not [c for c in causes if c["dimension"] == "device"]
