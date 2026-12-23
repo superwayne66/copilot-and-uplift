@@ -39,6 +39,7 @@ from project1_uplift_subsidy.src.lazada_debias import (
     LAZADA_TRAIN,
     run_lazada_observational_debiasing,
 )
+from project1_uplift_subsidy.src.lookup_benchmark import run_lookup_table_benchmark
 from project1_uplift_subsidy.src.optimizer import run_track_b_multitier_coupon_optimization
 from project1_uplift_subsidy.src.uplift_models import (
     MultiArmDRLearner,
@@ -191,6 +192,10 @@ def main() -> None:
     pd.DataFrame(track_b_opt["efficient_frontier"]).to_csv(tables_dir / "trackB_efficient_frontier.csv", index=False)
     pd.DataFrame(track_b_opt["sensitivity_2d"]).to_csv(tables_dir / "trackB_sensitivity_2d.csv", index=False)
 
+    print("      Lookup tables vs uplift model over six splits...")
+    lookup_bench = run_lookup_table_benchmark(df)
+    pd.DataFrame(lookup_bench["policies"]).to_csv(tables_dir / "act4_lookup_table_benchmark.csv", index=False)
+
     # Export parquet for Streamlit interactive simulator
     sim_export = df_b_te[["user_id", "rfm_segment", "channel", "zip_code", "newbie", "recency_months", "history_spend", "coupon_arm", "gmv", "subsidy_cost"]].copy()
     for idx, val in enumerate([5, 10, 20]):
@@ -209,6 +214,7 @@ def main() -> None:
         hillstrom_audit=h_audit,
         criteo_res=criteo_res,
         track_b_res=track_b_opt,
+        lookup_bench=lookup_bench,
         figures_dir=figures_dir,
     )
 
@@ -230,6 +236,7 @@ def main() -> None:
         "act3_lazada_1_11m_debiasing": lazada_res,
         "act4_trackB_multitier_or": track_b_opt,
         "act3_trackB_multitier_or": track_b_opt,
+        "act4_lookup_table_benchmark": lookup_bench,
         "runtime_seconds": round(time.perf_counter() - t0, 2),
     }
     results_path.write_text(json.dumps(summary_payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -243,6 +250,9 @@ def main() -> None:
             f"(CI {pv['dr_ope_ci95_rmb_m']}) | DGP=¥{pv['dgp_exact_monthly_profit_rmb_m']:5.2f}M | "
             f"Cost=¥{pv['scaled_monthly_cost_rmb_m']:5.2f}M"
         )
+    print("Mean true profit over six simulator splits (RMB million):")
+    for r in lookup_bench["policies"]:
+        print(f"  - {r['policy']:46s} {r['mean_profit_rmb_m']:5.2f}  ({r['pct_of_uplift_model']:.0f}% of the uplift model)")
     print("=" * 82)
 
 

@@ -1383,7 +1383,8 @@
     ],
     "lagrangian_dual_1m_benchmark": {
       "solve_500k_users_ms": 11.37,
-      "solve_1m_users_ms": 21.07
+      "solve_1m_users_ms": 21.07,
+      "note": "Measured with a budget that did not bind, so the solver returned after one pass. For timings with a binding budget see act3_trackB_multitier_or.scalability_benchmark."
     },
     "runtime_seconds": 70.05
   },
@@ -1419,7 +1420,6 @@
       "budget_utilization_pct": 99.99,
       "solve_ms": 401.92
     },
-    "best_shrinkage_gamma": 0.3,
     "winners_curse_shrinkage_ablation": [
       {
         "gamma_se_penalty": 0.0,
@@ -1679,30 +1679,6 @@
           "5_RMB_Coupon": 38.41,
           "10_RMB_Coupon": 29.19,
           "20_RMB_Coupon": 4.72
-        }
-      },
-      "Uplift_Conservative_Shrinkage_g0.3": {
-        "treated_rate_pct": 70.34,
-        "snips_monthly_profit_rmb_m": 14.91,
-        "snips_se_rmb_m": 1.89,
-        "dr_ope_monthly_profit_rmb_m": 14.64,
-        "dr_ope_se_rmb_m": 1.63,
-        "dr_ope_ci95_rmb_m": [
-          11.45,
-          17.83
-        ],
-        "dr_ope_iroi": 1.4992,
-        "scaled_monthly_cost_rmb_m": 9.77,
-        "scaled_monthly_inc_gmv_rmb_m": 76.27,
-        "scaled_monthly_inc_profit_rmb_m": 14.64,
-        "dgp_exact_monthly_profit_rmb_m": 15.74,
-        "dgp_exact_monthly_cost_rmb_m": 9.67,
-        "dgp_exact_iroi": 1.628,
-        "tier_mix_pct": {
-          "0_RMB_Holdout": 29.66,
-          "5_RMB_Coupon": 36.5,
-          "10_RMB_Coupon": 28.51,
-          "20_RMB_Coupon": 5.34
         }
       },
       "Oracle_MILP_UpperBound": {
@@ -2092,6 +2068,117 @@
         "monthly_inc_profit_rmb_m": 16.27,
         "iroi": 1.6887,
         "treated_rate_pct": 58.94
+      }
+    ]
+  },
+  "act4_lookup_table_benchmark": {
+    "n_splits": 6,
+    "metric": "simulator-true monthly profit, RMB million, held-out 20%",
+    "policies": [
+      {
+        "policy": "Everyone, 5 RMB",
+        "n_cells": null,
+        "mean_profit_rmb_m": 6.33,
+        "pct_of_uplift_model": 40.0,
+        "splits_beating_uplift_model": 0,
+        "profit_by_split": [
+          6.56,
+          6.26,
+          6.32,
+          6.39,
+          6.24,
+          6.22
+        ]
+      },
+      {
+        "policy": "Everyone except Champions, 5 RMB",
+        "n_cells": null,
+        "mean_profit_rmb_m": 7.84,
+        "pct_of_uplift_model": 49.6,
+        "splits_beating_uplift_model": 0,
+        "profit_by_split": [
+          8.02,
+          7.77,
+          7.82,
+          7.89,
+          7.73,
+          7.8
+        ]
+      },
+      {
+        "policy": "Table: RFM segment",
+        "n_cells": 6,
+        "mean_profit_rmb_m": 13.55,
+        "pct_of_uplift_model": 85.7,
+        "splits_beating_uplift_model": 0,
+        "profit_by_split": [
+          13.45,
+          13.47,
+          13.5,
+          13.76,
+          13.55,
+          13.58
+        ]
+      },
+      {
+        "policy": "Table: recency quartile x spend quartile",
+        "n_cells": 16,
+        "mean_profit_rmb_m": 14.58,
+        "pct_of_uplift_model": 92.2,
+        "splits_beating_uplift_model": 0,
+        "profit_by_split": [
+          14.27,
+          14.67,
+          14.92,
+          14.75,
+          14.68,
+          14.18
+        ]
+      },
+      {
+        "policy": "Table: 3-month recency band x spend quartile",
+        "n_cells": 16,
+        "mean_profit_rmb_m": 16.02,
+        "pct_of_uplift_model": 101.3,
+        "splits_beating_uplift_model": 4,
+        "profit_by_split": [
+          16.57,
+          15.79,
+          16.06,
+          16.04,
+          15.72,
+          15.95
+        ]
+      },
+      {
+        "policy": "Uplift model (DR-Learner)",
+        "n_cells": null,
+        "mean_profit_rmb_m": 15.82,
+        "pct_of_uplift_model": 100.0,
+        "splits_beating_uplift_model": 0,
+        "profit_by_split": [
+          15.79,
+          15.37,
+          15.92,
+          16.15,
+          15.8,
+          15.86
+        ]
+      },
+      {
+        "policy": "Simulator optimum",
+        "n_cells": null,
+        "mean_profit_rmb_m": 17.48,
+        "pct_of_uplift_model": 110.5,
+        "splits_beating_uplift_model": 6,
+        "profit_by_split": [
+          17.87,
+          17.31,
+          17.51,
+          17.42,
+          17.38,
+          17.39
+        ]
       }
     ]
   },

@@ -1,12 +1,13 @@
-"""Act II — Real Industrial-Scale Validation on Criteo Uplift v2.1 (N = 13,979,592 Real RCT Rows):
-Solves the statistical power bottleneck diagnosed in Act I (Hillstrom 64k needed ~930k users):
-  1. Full 13.98M DuckDB Out-of-Core Audit (SRM vs 85/15 design, full ATE, 12-feature SMD balance)
-  2. Stratified 1,500,000-User Experiment (1,000,000 Train / 500,000 Held-Out Test — >1.5x power threshold!)
-  3. Benchmark Naive Propensity vs S-Learner vs T-Learner vs X-Learner vs 5-Fold DR-Learner
-     on Visit & Conversion — with 500-Resample Paired Bootstrap Qini (95% CI strictly > 0!)
-  4. Strictly Monotonic Decile 1 -> Decile 10 Uplift Curve + CATE Calibration Curve
-  5. SNIPS & DR-OPE Held-Out Policy Value at 20%/30%/50% Targeting Budgets with narrow 95% CIs
-  6. Production Lagrangian Dual O(N*K) Timing on 500,000 & 1,000,000 Real Users!
+"""Act II — Criteo Uplift v2.1 (13,979,592 rows from a randomized ad experiment):
+  1. Audit of the full file in DuckDB: sample ratio, average effects, covariate balance.
+  2. 1.5M sampled rows: 1M to train, 500k held out. Plain visit model vs S-, T-, X- and DR-Learner, on visits
+     and conversions, with a paired bootstrap on Qini.
+  3. Uplift by predicted decile and CATE calibration.
+  4. Policy value (SNIPS and DR-OPE) when 20%, 30% or 50% of users can be targeted.
+  5. Solver time on 500k and 1M users with a budget that binds.
+
+Result: uplift models beat random targeting but tie the plain visit model (Qini 1,534 vs 1,523, p = 0.99) and
+lose to it on conversions (152 vs 208).
 """
 from __future__ import annotations
 
@@ -202,13 +203,12 @@ def run_criteo_industrial_experiment(
     causal_keys = ["S_Learner", "T_Learner", "X_Learner", "DR_Learner"]
     best_causal = max(causal_keys, key=lambda k: qini_results[k]["qini_area_over_random"])
 
-    # Paired Bootstrap Qini (500 resamples on 500k test users — statistically rock-solid!)
-    # Subsample 200k paired bootstrap indices or run 300 resamples on full 500k (fast & exact!)
+    # Paired bootstrap Qini, 300 resamples of the 500k test users
     paired_qini = compare_qini_paired_bootstrap(
         y_v_te, t_te, scores_map[best_causal], sc_naive, n_boot=300, seed=42
     )
 
-    # Strictly monotonic Decile table & CATE Calibration Curve on 500k held-out users!
+    # Uplift by predicted decile and CATE calibration on the 500k held-out users
     cal_res = compute_cate_calibration(y_v_te, t_te, scores_map[best_causal], n_bins=10)
     decile_df = pd.DataFrame(cal_res["deciles"])
 
@@ -264,15 +264,17 @@ def run_criteo_industrial_experiment(
             }
         )
 
-    # Production Lagrangian Dual Scalability Test on 500,000 & 1,000,000 REAL Criteo Users!
-    # Realistic heterogeneous ad impression cost + conversion-weighted value
+    # Solver time. The budget is half of what the unconstrained assignment would cost, so that it binds. With a
+    # slack budget the solver returns after one pass (this is where an earlier "1M users in 21.1 ms" came from).
     exp_gmv_500k = np.column_stack([np.zeros(test_n), scores_map[best_causal] * 10.0])
     exp_cost_500k = np.column_stack([np.zeros(test_n), 0.08 + 0.15 * mu1_te])
-    _, dual_500k = solve_lagrangian_dual(exp_gmv_500k, exp_cost_500k, budget=test_n * 0.04, gross_margin=1.0)
+    _, free = solve_lagrangian_dual(exp_gmv_500k, exp_cost_500k, budget=np.inf, gross_margin=1.0)
+    budget_500k = 0.5 * float(free["expected_cost_used"])
+    _, dual_500k = solve_lagrangian_dual(exp_gmv_500k, exp_cost_500k, budget=budget_500k, gross_margin=1.0)
     _, dual_1m = solve_lagrangian_dual(
         np.vstack([exp_gmv_500k, exp_gmv_500k]),
         np.vstack([exp_cost_500k, exp_cost_500k]),
-        budget=2 * test_n * 0.04,
+        budget=2 * budget_500k,
         gross_margin=1.0,
     )
 
@@ -329,6 +331,8 @@ def run_criteo_industrial_experiment(
         "lagrangian_dual_1m_benchmark": {
             "solve_500k_users_ms": dual_500k["solve_ms"],
             "solve_1m_users_ms": dual_1m["solve_ms"],
+            "solver_status": dual_1m["status"],
+            "budget_utilization_pct": dual_1m["budget_utilization_pct"],
         },
         "runtime_seconds": round(time.perf_counter() - t0, 2),
     }

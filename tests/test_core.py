@@ -7,11 +7,13 @@ import random
 
 import duckdb
 import numpy as np
+import pandas as pd
 import pytest
 
 from project1_uplift_subsidy.src import visualizations
 from project1_uplift_subsidy.src.data_loader import PROJECT_DIR
 from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc
+from project1_uplift_subsidy.src.lookup_benchmark import lookup_table_policy
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
 from project2_analytics_copilot.eval.rescore_saved_reports import rescore
 from project2_analytics_copilot.src.agent import ABLATION_CONFIGS, AnalyticsCopilotAgent
@@ -290,9 +292,40 @@ def test_charts_are_drawn_only_for_the_data_at_hand(tmp_path, monkeypatch):
     saved = json.loads((PROJECT_DIR / "outputs" / "project1_results.json").read_text(encoding="utf-8"))
     criteo = saved["act2_criteo_13_98m_scale"]
 
-    visualizations.generate_all_charts_v2({}, None, {}, criteo, {}, figures_dir=tmp_path)
+    visualizations.generate_all_charts_v2({}, None, {}, criteo, {}, {}, figures_dir=tmp_path)
     assert "plot_criteo_ranking" not in drawn and "plot_criteo_policy_and_scaling" in drawn
     drawn.clear()
-    visualizations.generate_all_charts_v2({}, None, {}, None, {}, figures_dir=tmp_path)
+    visualizations.generate_all_charts_v2({}, None, {}, None, {}, {}, figures_dir=tmp_path)
     assert drawn and not [n for n in drawn if "criteo" in n]
     assert keep.exists()  # figures of skipped acts are left alone
+
+
+def test_dual_solver_reports_whether_the_budget_binds():
+    rng = np.random.default_rng(3)
+    n = 5000
+    gmv = np.column_stack([np.zeros(n), rng.uniform(0, 60, n), rng.uniform(0, 90, n)])
+    cost = np.column_stack([np.zeros(n), np.full(n, 2.0), np.full(n, 5.0)])
+    _, free = solve_lagrangian_dual(gmv, cost, budget=np.inf, gross_margin=0.3)
+    assert free["status"].endswith("unconstrained")
+    arms, half = solve_lagrangian_dual(gmv, cost, budget=0.5 * free["expected_cost_used"], gross_margin=0.3)
+    assert half["status"] == "optimal_lagrangian_dual"
+    assert 99.0 < half["budget_utilization_pct"] <= 100.0
+    assert cost[np.arange(n), arms].sum() <= 0.5 * free["expected_cost_used"] + 1e-6
+
+
+def test_lookup_table_policy_learns_from_training_averages_only():
+    """Segment "yes" spends 40 more with a 10 RMB coupon, segment "no" does not react."""
+    rng = np.random.default_rng(0)
+
+    def users(n):
+        seg, arm = rng.choice(["yes", "no"], n), rng.integers(0, 4, n)
+        gmv = 100.0 + np.where((seg == "yes") & (arm == 2), 40.0, 0.0) + rng.normal(0, 5, n)
+        return pd.DataFrame({"seg": seg, "coupon_arm": arm, "gmv": gmv, "conversion": 0.5})
+
+    train, test = users(4000), users(1000)
+    arms = lookup_table_policy(train, test.drop(columns=["gmv", "conversion", "coupon_arm"]), ["seg"], budget=1e9, gross_margin=0.3)
+    assert set(arms[test["seg"] == "yes"]) == {2} and set(arms[test["seg"] == "no"]) == {0}
+
+    # 10 RMB redeemed half the time plus 0.3 to send = 5.3 per user; a budget for 100 of them reaches 100
+    arms = lookup_table_policy(train, test, ["seg"], budget=530.0, gross_margin=0.3)
+    assert abs(int((arms > 0).sum()) - 100) <= 1

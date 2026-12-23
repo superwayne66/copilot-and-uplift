@@ -3,7 +3,7 @@
   02: Act I   six cross-fitted runs whose confidence intervals all include 0; one-line rule vs ML on visits
   03: Act II  Criteo: Qini curves, deciles and calibration. Uplift ties the plain visit model (p = 0.99)
   04: Act II  Criteo policy value under coverage caps; solver time from 12.8k to 1M users
-  05: Act IV  simulated coupons: policy comparison and uncertainty shrinkage
+  05: Act IV  simulated coupons: rules, lookup tables and uplift model; effect of penalising uncertain estimates
   06: Act IV  coupon mix by RFM segment and budget frontier
   07: Act IV  sensitivity to gross margin and coupon cost
   (08, Act III Lazada, is drawn by lazada_debias.py)
@@ -25,7 +25,7 @@ plt.rcParams["figure.dpi"] = 180
 plt.rcParams["savefig.dpi"] = 200
 plt.rcParams["axes.spines.top"] = False
 plt.rcParams["axes.spines.right"] = False
-plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "Noto Sans CJK SC", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "Noto Sans CJK SC", "Liberation Sans", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 PALETTE = {
@@ -46,6 +46,7 @@ def generate_all_charts_v2(
     hillstrom_audit: Dict[str, object],
     criteo_res: Optional[Dict[str, object]],
     track_b_res: Dict[str, object],
+    lookup_bench: Dict[str, object],
     figures_dir: Path,
 ) -> None:
     """Redraw every figure whose data is available and leave the others alone.
@@ -60,7 +61,7 @@ def generate_all_charts_v2(
         plot_criteo_ranking(criteo_res, figures_dir)
     if criteo_res:
         plot_criteo_policy_and_scaling(criteo_res, track_b_res, figures_dir)
-    plot_act4_policies(track_b_res, figures_dir)
+    plot_act4_policies(track_b_res, lookup_bench, figures_dir)
     plot_act4_allocation(track_b_res, figures_dir)
     plot_act4_sensitivity(track_b_res, figures_dir)
 
@@ -280,39 +281,48 @@ def plot_criteo_policy_and_scaling(criteo_res: Dict[str, object], track_b_res: D
     plt.close(fig)
 
 
-def plot_act4_policies(track_b_res: Dict[str, object], figures_dir: Path) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(15.5, 5.2))
-    pol_b = track_b_res["policy_comparison"]
-    pb_keys = [
-        ("Naive_Propensity_10RMB", "Naive Prop.\n10元 (¥10M)"),
-        ("Blanket_All_5RMB_FairBaseline", "Blanket 5元\n(Fair Simple)"),
-        ("Rule_Exclude_Champions_5RMB", "Excl. Champ\n5元 Rule"),
-        ("Uplift_MILP_Optimal", "Uplift + MILP\n(¥10M)"),
-        ("Uplift_Lagrangian_Dual", "Uplift + Dual\nO(NK) (¥10M)"),
-        ("Oracle_MILP_UpperBound", "Oracle MILP\nUpper Bound"),
-    ]
-    lbl_b = [l for _, l in pb_keys]
-    dr_prof = [pol_b[k]["dr_ope_monthly_profit_rmb_m"] for k, _ in pb_keys]
-    dr_lo = [pol_b[k]["dr_ope_monthly_profit_rmb_m"] - pol_b[k]["dr_ope_ci95_rmb_m"][0] for k, _ in pb_keys]
-    dr_hi = [pol_b[k]["dr_ope_ci95_rmb_m"][1] - pol_b[k]["dr_ope_monthly_profit_rmb_m"] for k, _ in pb_keys]
-    c_b = [PALETTE["red"], PALETTE["slate"], PALETTE["amber"], PALETTE["blue"], PALETTE["purple"], PALETTE["teal"]]
-    bars_b = axes[0].bar(lbl_b, dr_prof, yerr=[dr_lo, dr_hi], capsize=4, color=c_b, alpha=0.9)
-    axes[0].set_ylim(0, max(pol_b[k]["dr_ope_ci95_rmb_m"][1] for k, _ in pb_keys) * 1.18)
-    for bar, val in zip(bars_b, dr_prof):
-        axes[0].text(bar.get_x() + bar.get_width() / 2, val + 1.5, f"¥{val:.1f}M", ha="center", fontsize=8.5, fontweight="bold")
-    axes[0].set_ylabel("DR-OPE Monthly Incremental Net Profit (¥M ± 95% CI)")
-    axes[0].set_title("Track B (Calibrated Multi-Tier 5/10/20元): Fair Baseline Audit\nBeats Both Blanket 5元 & Exclude-Champions 5元 Rules Significantly", fontsize=10.0, fontweight="bold")
-    axes[0].tick_params(axis="x", labelsize=8.2)
+def plot_act4_policies(track_b_res: Dict[str, object], lookup_bench: Dict[str, object], figures_dir: Path) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(15.5, 4.6), gridspec_kw={"width_ratios": [1.25, 1]})
+    ink = "#334155"
 
-    sh_df = pd.DataFrame(track_b_res["winners_curse_shrinkage_ablation"])
-    axes[1].plot(sh_df["gamma_se_penalty"], sh_df["pred_monthly_profit_rmb_m"], marker="s", linestyle="--", color=PALETTE["red"], lw=2.0, label="Model Predicted Profit (Optimistic)")
-    axes[1].plot(sh_df["gamma_se_penalty"], sh_df["true_dgp_monthly_profit_rmb_m"], marker="o", color=PALETTE["teal"], lw=2.4, label="True DGP Expected Profit")
-    axes[1].plot(sh_df["gamma_se_penalty"], sh_df["dr_ope_monthly_profit_rmb_m"], marker="^", color=PALETTE["blue"], lw=2.0, alpha=0.85, label="Held-Out DR-OPE Profit")
-    axes[1].set_xlabel("Conservative Shrinkage Penalty γ (in τ̂ − γ·SE)")
-    axes[1].set_ylabel("Monthly Incremental Net Profit (¥ Million)")
-    axes[1].set_title("Mitigating Optimizer Winner's Curse via Uncertainty Shrinkage\nEliminating Over-Optimistic Allocation Bias", fontsize=10.0, fontweight="bold")
-    axes[1].legend(frameon=True, facecolor="white", fontsize=8.3)
-    axes[1].grid(alpha=0.22)
+    # Left: simulator-true profit of each policy, mean of the splits (dots: single splits)
+    ax = axes[0]
+    rows = lookup_bench["policies"]
+    y = np.arange(len(rows))[::-1]
+    names = [r["policy"] + (f" ({r['n_cells']} cells)" if r["n_cells"] else "") for r in rows]
+    vals = [r["mean_profit_rmb_m"] for r in rows]
+    is_model = [r["policy"].startswith("Uplift model") for r in rows]
+    ax.barh(y, vals, height=0.52, color=["#0F766E" if m else "#94A3B8" for m in is_model])
+    for yi, r in zip(y, rows):
+        ax.scatter(r["profit_by_split"], np.full(len(r["profit_by_split"]), yi), s=16, color=ink, edgecolors="white", linewidths=0.6, zorder=3)
+        ax.text(max(r["profit_by_split"]) + 0.3, yi, f"{r['mean_profit_rmb_m']:.1f}", va="center", fontsize=9, color=ink)
+    ax.set_yticks(y, names, fontsize=9)
+    ax.set_xlim(0, max(vals) * 1.12)
+    ax.set_xlabel(f"True monthly profit in the simulator (RMB million; bar = mean of {lookup_bench['n_splits']} splits, dots = splits)")
+    n_cells = max(r["n_cells"] or 0 for r in rows)
+    share = [r["pct_of_uplift_model"] for r in rows if r["n_cells"] == n_cells]
+    ax.set_title(
+        f"Simulated coupons: {n_cells}-cell tables reach {min(share):.0f}% to {max(share):.0f}% of the uplift model's profit",
+        fontsize=10.5, fontweight="bold", loc="left",
+    )  # fmt: skip
+    ax.grid(axis="x", alpha=0.22)
+    ax.set_axisbelow(True)
+
+    # Right: what penalising uncertain estimates does to the forecast and to the outcome
+    ax = axes[1]
+    sh = pd.DataFrame(track_b_res["winners_curse_shrinkage_ablation"])
+    for col, label, color in (
+        ("pred_monthly_profit_rmb_m", "Model's own forecast", "#DC2626"),
+        ("true_dgp_monthly_profit_rmb_m", "True profit in the simulator", "#0F766E"),
+        ("dr_ope_monthly_profit_rmb_m", "DR-OPE estimate on test users", "#2563EB"),
+    ):
+        ax.plot(sh["gamma_se_penalty"], sh[col], marker="o", ms=6, lw=2, color=color, markeredgecolor="white", label=label)
+    ax.set_xlabel("Penalty γ (each estimate becomes effect − γ × standard error)")
+    ax.set_ylabel("Monthly profit (RMB million)")
+    ax.set_ylim(0, None)
+    ax.set_title("Penalising uncertain estimates fixes the forecast, not the profit", fontsize=10.5, fontweight="bold", loc="left")
+    ax.legend(frameon=False, fontsize=9, loc="lower left")
+    ax.grid(alpha=0.22)
     plt.tight_layout()
     fig.savefig(figures_dir / "05_trackB_fair_baselines_and_winners_curse.png", bbox_inches="tight")
     plt.close(fig)

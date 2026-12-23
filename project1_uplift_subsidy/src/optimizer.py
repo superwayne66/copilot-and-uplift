@@ -1,10 +1,11 @@
-"""Production Operations Research & Budget-Constrained Multi-Tier Subsidy Optimizers:
-  1. Exact MCKP Solver (HiGHS MILP + LP-Relaxation 1-User Rounding — ZERO greedy fallbacks!)
-  2. Production Lagrangian Dual Solver (O(N*K) 1D binary search over shadow price lambda*,
-     scaling effortlessly to 10M–50M DAU in milliseconds with <0.05% duality gap!)
-  3. Winner's Curse Uncertainty-Penalized Solver (shrinks noisy CATE estimates via gamma * SE)
-  4. Fair Multi-Tier Benchmark comparing against strong simple heuristics
-     (Blanket 5 RMB & Exclude-Champions 5 RMB Rule!)
+"""Budget-constrained coupon allocation:
+  1. solve_multitier_milp: exact multiple-choice knapsack (HiGHS MILP, or LP relaxation with rounding).
+  2. solve_lagrangian_dual: bisection on the shadow price of the budget, O(users x coupons) per step.
+     On 12,800 users it is within 0.01% of the exact optimum; time grows linearly up to the 1M users tested
+     (outputs/tables/act3_milp_vs_lagrangian_scalability.csv).
+  3. run_track_b_multitier_coupon_optimization: simulated 5/10/20 RMB coupons with simple-rule baselines, the
+     effect of penalising uncertain estimates, a budget frontier and a sensitivity grid.
+     Lookup-table baselines are in lookup_benchmark.py.
 """
 from __future__ import annotations
 
@@ -176,12 +177,13 @@ def solve_lagrangian_dual(
     gross_margin: float,
     n_iters: int = 38,
 ) -> Tuple[np.ndarray, Dict[str, object]]:
-    """Production O(N*K) Lagrangian Dual MCKP Solver (scales to 10M–50M DAU on Spark/Flink).
+    """O(N*K) Lagrangian dual solver for the budgeted coupon assignment.
 
     Dualizes the single global budget constraint via shadow price lambda >= 0:
         x_i*(lambda) = argmax_{k in 0..K} [ net_profit_{i,k} - lambda * cost_{i,k} ]
     Because total_cost(lambda) is monotonically non-increasing in lambda, 1D bisection
-    converges to machine precision in ~35 iterations (~10ms for 12.8k users, ~150ms for 1M users!).
+    converges to machine precision in ~35 iterations. If the budget does not bind, the answer is the
+    unconstrained optimum and the function returns after a single pass (status "..._unconstrained").
     """
     t0 = time.perf_counter()
     n_users, n_arms = expected_inc_gmv.shape
@@ -307,10 +309,9 @@ def run_track_b_multitier_coupon_optimization(
     platform_monthly_budget_rmb: float = 10_000_000.0,
     platform_monthly_users: int = 4_000_000,
 ) -> Dict[str, object]:
-    """Track B (Explicitly Labeled Semi-Synthetic 5/10/20 RMB Multi-Tier Extension):
-    Includes ALL fair simple baselines (Blanket 5 RMB & Exclude-Champions 5 RMB Rule!),
-    Exact HiGHS MILP vs Production Lagrangian Dual scalability, Winner's Curse uncertainty
-    shrinkage ablation, and BOTH SNIPS + DR-OPE unbiased held-out evaluation!
+    """Track B (semi-synthetic 5/10/20 RMB coupons on real Hillstrom covariates):
+    simple-rule baselines, exact MILP vs Lagrangian dual, uncertainty shrinkage, and SNIPS / DR-OPE
+    evaluation next to the simulator's true profit.
     """
     n_test = len(test_df_b)
     scale_factor = platform_monthly_users / n_test
@@ -344,9 +345,10 @@ def run_track_b_multitier_coupon_optimization(
         exp_inc_gmv_pred, exp_cost_pred, cohort_budget, gross_margin
     )
 
-    # 2. Winner's Curse Defense: sweep conservative lower-bound shrinkage gamma * SE
+    # 2. Winner's curse: subtract gamma * SE from each estimate before optimizing. This is a diagnostic. No gamma is
+    # picked from it: the DR-OPE column is measured on these same test users, so choosing its maximum would be tuning
+    # on the test set, and the simulator's true profit does not improve for any gamma.
     shrinkage_rows = []
-    best_gamma, best_shrink_arms, best_shrink_profit = 0.0, dual_arms, -1e18
     for gamma in [0.0, 0.15, 0.30, 0.50, 0.75, 1.0]:
         shrunk_gmv = exp_inc_gmv_pred - gamma * exp_se_gmv
         shrunk_gmv[:, 0] = 0.0
@@ -368,17 +370,13 @@ def run_track_b_multitier_coupon_optimization(
                 "treated_rate_pct": ev_dr["treated_rate_pct"],
             }
         )
-        if ev_dr["total_inc_net"] > best_shrink_profit:
-            best_shrink_profit = ev_dr["total_inc_net"]
-            best_gamma = gamma
-            best_shrink_arms = arms_g
 
     # 3. Oracle Upper Bound
     oracle_arms, oracle_info = solve_multitier_milp(
         oracle_cate_gmv, oracle_exp_cost, cohort_budget, gross_margin, exact_integer=False
     )
 
-    # 4. ALL Fair Simple & Traditional Baselines (including Blanket 5 RMB & Exclude-Champions 5 RMB!)
+    # 4. Simple baselines (lookup tables need the training data: see lookup_benchmark.py)
     naive_arms = np.zeros(n_test, dtype=int)
     spent = 0.0
     for idx in np.argsort(-naive_propensity_score):
@@ -411,7 +409,6 @@ def run_track_b_multitier_coupon_optimization(
         "Blanket_All_10RMB_Unbudgeted": blanket_10,
         "Uplift_MILP_Optimal": milp_arms,
         "Uplift_Lagrangian_Dual": dual_arms,
-        f"Uplift_Conservative_Shrinkage_g{best_gamma}": best_shrink_arms,
         "Oracle_MILP_UpperBound": oracle_arms,
     }
 
@@ -514,7 +511,6 @@ def run_track_b_multitier_coupon_optimization(
         "milp_solver": milp_info,
         "lagrangian_dual_solver": dual_info,
         "oracle_solver": oracle_info,
-        "best_shrinkage_gamma": best_gamma,
         "winners_curse_shrinkage_ablation": shrinkage_rows,
         "scalability_benchmark": scalability,
         "policy_comparison": policy_evals,
