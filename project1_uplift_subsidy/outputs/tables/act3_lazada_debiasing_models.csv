@@ -1,8 +1,8 @@
-model,qini_score,auuc,pred_mean_cate_pp,true_rct_ate_pp,ate_abs_error_pp,top10_decile_emp_lift_pp,top30_drope_inc_per_100,top30_drope_se,top30_snips_se,drope_se_reduction_pct
-Cross_Fitted_DR_Learner,79.75,0.000837,0.8106,0.374,0.4366,1.4931,0.2906,0.0663,0.0686,3.35
-IPW_Weighted_T_Learner,71.41,0.000757,1.3476,0.374,0.9736,1.0693,0.2586,0.0655,0.068,3.63
-Naive_Propensity,70.9,0.000745,,0.374,,1.4361,0.2476,0.0711,0.0737,3.51
-Overlap_Weighted_DR_Learner,63.78,0.000672,0.813,0.374,0.4391,1.8164,0.2508,0.067,0.0693,3.33
-Cross_Fitted_X_Learner,35.44,0.000379,0.7266,0.374,0.3527,1.1438,0.2082,0.0574,0.059,2.76
-Biased_S_Learner,30.56,0.00032,1.0751,0.374,0.7012,1.1365,0.2527,0.0649,0.0673,3.48
-Biased_T_Learner,29.19,0.000311,1.118,0.374,0.744,1.2824,0.2,0.0616,0.0639,3.59
+model,qini_score,qini_normalized,auuc,pred_mean_cate_pp,true_rct_ate_pp,ate_abs_error_pp,top10_decile_emp_lift_pp,top30_drope_inc_per_100,top30_drope_se,top30_snips_se,drope_se_reduction_pct
+Cross_Fitted_DR_Learner,79.75,0.0244,0.000837,0.8106,0.374,0.4366,1.4931,0.2906,0.0663,0.0686,3.35
+IPW_Weighted_T_Learner,71.41,0.0219,0.000757,1.3476,0.374,0.9736,1.0693,0.2586,0.0655,0.068,3.63
+Naive_Propensity,70.9,0.0217,0.000745,,0.374,,1.4361,0.2476,0.0711,0.0737,3.51
+Overlap_Weighted_DR_Learner,63.78,0.0195,0.000672,0.813,0.374,0.4391,1.8164,0.2508,0.067,0.0693,3.33
+Cross_Fitted_X_Learner,35.44,0.0108,0.000379,0.7266,0.374,0.3527,1.1438,0.2082,0.0574,0.059,2.76
+Biased_S_Learner,30.56,0.0094,0.00032,1.0751,0.374,0.7012,1.1365,0.2527,0.0649,0.0673,3.48
+Biased_T_Learner,29.19,0.0089,0.000311,1.118,0.374,0.744,1.2824,0.2,0.0616,0.0639,3.59

@@ -99,6 +99,19 @@ def _fast_qini_scalar(y: np.ndarray, t: np.ndarray, score: np.ndarray) -> float:
     return float(np.trapezoid(g - g[-1] * x, x))
 
 
+def perfect_qini_area(y: np.ndarray, t: np.ndarray) -> float:
+    """Qini area over random of the best possible ranking: treated buyers first, control buyers last.
+
+    qini_area_over_random / perfect_qini_area is the normalized score that scikit-uplift calls qini_auc_score.
+    """
+    y, t = np.asarray(y, dtype=float), np.asarray(t, dtype=int)
+    n, n_t, n_c = len(y), float(np.sum(t == 1)), float(np.sum(t == 0))
+    buy_t, buy_c = float(y[t == 1].sum()), float(y[t == 0].sum())
+    total = buy_t - buy_c * n_t / n_c
+    area = buy_t**2 / 2 + buy_t * (n - buy_c - buy_t) + (buy_t + total) / 2 * buy_c
+    return area / n - total / 2
+
+
 def compare_qini_paired_bootstrap(
     y: np.ndarray,
     t: np.ndarray,

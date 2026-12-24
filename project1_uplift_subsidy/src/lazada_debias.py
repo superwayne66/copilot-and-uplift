@@ -1,29 +1,29 @@
-"""Act III — Real-World Observational Debiasing & True RCT Validation on Alibaba/Lazada (SIGKDD 2022):
-  - Dataset: 1,108,338 real e-commerce voucher rows (83 features f0..f82)
-      * Production Train Set: 926,669 rows with SEVERE selection bias
-        (Treated CVR 5.664% vs Control CVR 0.944% -> naive +4.720pp = 12.6x overstatement!)
-      * Held-Out Test Set:    181,669 rows from a TRUE Randomized Controlled Trial (RCT)
-        (Treated CVR 3.700% vs Control CVR 3.326% -> true causal ATE = +0.374pp!)
-  - Compares 7 models trained STRICTLY on biased production logs & evaluated STRICTLY on
-    the 181.7k TRUE RCT test set:
-      1. Naive_Propensity (P(Y=1|X))
-      2. Biased_S_Learner (unadjusted)
-      3. Biased_T_Learner (unadjusted)
-      4. Stabilized_IPW_T_Learner (clipped inverse propensity weighted)
-      5. Cross_Fitted_X_Learner (propensity-blended CATE)
-      6. Cross_Fitted_DR_Learner (5-fold AIPW pseudo-outcomes, clipped propensity)
-      7. Overlap_Weighted_DR_Learner (Li-Morgan-Zaslavsky e(x)(1-e(x)) overlap weighting!)
-  - Evaluates BOTH:
-      (a) ATE Calibration / Selection-Bias Removal (Predicted Mean CATE vs True RCT ATE +0.374pp!)
-      (b) Ranking & Targeting Value on 181.7k True RCT (Paired Bootstrap Qini/AUUC + Unbiased DR-OPE
-          policy lift across Top 10%/20%/30%/50%/100% via O(N) Lagrangian Dual!)
+"""Act III — vouchers at Alibaba Lazada (KDD 2022, DESCN): learn from biased logs, test on a randomized trial.
+
+Data: 926,669 log rows where vouchers were targeted at likely buyers (5.66% vs 0.94% conversion, a naive
+difference of +4.72pp) and a separate 181,669-user randomized trial (3.70% vs 3.33%, +0.37pp).
+
+Seven models are trained on the logs only and judged on the trial only:
+  Naive_Propensity             P(convert | x), ignores vouchers
+  Biased_S / Biased_T_Learner  no correction for who received a voucher
+  IPW_Weighted_T_Learner       stabilized inverse-propensity weights
+  Cross_Fitted_X_Learner       3-fold nuisance models
+  Cross_Fitted_DR_Learner      3-fold AIPW pseudo-outcomes, propensity clipped to [0.05, 0.95]
+  Overlap_Weighted_DR_Learner  the same, weighted by e(x)(1 - e(x))
+
+Reported: covariate balance, bias of the average effect, Qini with a paired bootstrap, and the value of giving
+vouchers to the top 10-100% of users (DR-OPE), with p-values corrected for looking at six coverage levels.
+The seven models are then retrained with four more seeds to show how much of the ranking is luck.
+
+    python -m project1_uplift_subsidy.src.lazada_debias [--seeds 5]      one seed took 92 s on a laptop
 """
 from __future__ import annotations
 
+import argparse
 import json
 import time
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, Optional, Tuple
 
 import duckdb
 import lightgbm as lgb
@@ -33,9 +33,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
+from statsmodels.stats.multitest import multipletests
 
 from .data_loader import PROJECT_DIR
 from .evaluation import (
@@ -44,6 +44,7 @@ from .evaluation import (
     compute_qini_and_auuc,
     evaluate_policy_dr_ope,
     evaluate_policy_snips,
+    perfect_qini_area,
 )
 from .optimizer import solve_lagrangian_dual
 
@@ -55,7 +56,7 @@ plt.rcParams["figure.dpi"] = 180
 plt.rcParams["savefig.dpi"] = 200
 plt.rcParams["axes.spines.top"] = False
 plt.rcParams["axes.spines.right"] = False
-plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = ["Arial Unicode MS", "PingFang SC", "Noto Sans CJK SC", "Liberation Sans", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 
@@ -110,12 +111,190 @@ def _lgb_reg(seed: int = 42, n_estimators: int = 200, num_leaves: int = 23, lr: 
     )
 
 
+def _stabilized_ipw(T: np.ndarray, e: np.ndarray) -> np.ndarray:
+    p = float(np.mean(T))
+    return np.where(T == 1, p / e, (1.0 - p) / (1.0 - e))
+
+
+def _cross_fit_nuisances(
+    X_tr: np.ndarray, T_tr: np.ndarray, Y_tr: np.ndarray, X_te: np.ndarray, seed: int
+) -> Dict[str, np.ndarray]:
+    """3-fold out-of-fold propensity and outcome predictions on the logs; averaged propensity on the trial users."""
+    skf = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
+    oof_e = np.zeros(len(X_tr), dtype=np.float64)
+    oof_mu0 = np.zeros(len(X_tr), dtype=np.float64)
+    oof_mu1 = np.zeros(len(X_tr), dtype=np.float64)
+    strat = T_tr * 2 + Y_tr.astype(np.int32)
+
+    e_models = []
+    for fold, (tr_i, va_i) in enumerate(skf.split(X_tr, strat)):
+        me = _lgb_clf(seed=seed + fold, n_estimators=200).fit(X_tr[tr_i], T_tr[tr_i])
+        oof_e[va_i] = me.predict_proba(X_tr[va_i])[:, 1]
+        e_models.append(me)
+
+        m0 = _lgb_clf(seed=seed + 10 + fold, n_estimators=200).fit(X_tr[tr_i][T_tr[tr_i] == 0], Y_tr[tr_i][T_tr[tr_i] == 0])
+        m1 = _lgb_clf(seed=seed + 20 + fold, n_estimators=200).fit(X_tr[tr_i][T_tr[tr_i] == 1], Y_tr[tr_i][T_tr[tr_i] == 1])
+        oof_mu0[va_i] = m0.predict_proba(X_tr[va_i])[:, 1]
+        oof_mu1[va_i] = m1.predict_proba(X_tr[va_i])[:, 1]
+
+    e_te_from_train = np.mean([m.predict_proba(X_te)[:, 1] for m in e_models], axis=0)
+    return {"e": oof_e, "mu0": oof_mu0, "mu1": oof_mu1, "e_test": e_te_from_train}
+
+
+def _fit_seven_models(
+    X_tr: np.ndarray, T_tr: np.ndarray, Y_tr: np.ndarray, X_te: np.ndarray, nuisances: Dict[str, np.ndarray], seed: int
+) -> Tuple[Dict[str, np.ndarray], np.ndarray]:
+    """Scores on the trial users for the seven models, and the AIPW pseudo-outcomes on the log rows."""
+    oof_mu0, oof_mu1, e_te_from_train = nuisances["mu0"], nuisances["mu1"], nuisances["e_test"]
+    e_clip = np.clip(nuisances["e"], 0.05, 0.95)
+    w_sipw = _stabilized_ipw(T_tr, e_clip)
+    scores_te: Dict[str, np.ndarray] = {}
+
+    # (1) Naive Propensity: P(Y=1 | X)
+    m_naive = _lgb_clf(seed=seed).fit(X_tr, Y_tr)
+    scores_te["Naive_Propensity"] = m_naive.predict_proba(X_te)[:, 1]
+
+    # (2) Biased S-Learner (unadjusted)
+    X_tr_s = np.column_stack([X_tr, T_tr.astype(np.float32)])
+    m_s = _lgb_clf(seed=seed + 1, n_estimators=260, num_leaves=47).fit(X_tr_s, Y_tr)
+    del X_tr_s
+    p1_s = m_s.predict_proba(np.column_stack([X_te, np.ones(len(X_te), dtype=np.float32)]))[:, 1]
+    p0_s = m_s.predict_proba(np.column_stack([X_te, np.zeros(len(X_te), dtype=np.float32)]))[:, 1]
+    scores_te["Biased_S_Learner"] = p1_s - p0_s
+
+    # (3) Biased T-Learner (unadjusted)
+    m_t0 = _lgb_clf(seed=seed + 2).fit(X_tr[T_tr == 0], Y_tr[T_tr == 0])
+    m_t1 = _lgb_clf(seed=seed + 3).fit(X_tr[T_tr == 1], Y_tr[T_tr == 1])
+    mu0_te = m_t0.predict_proba(X_te)[:, 1]
+    mu1_te = m_t1.predict_proba(X_te)[:, 1]
+    scores_te["Biased_T_Learner"] = mu1_te - mu0_te
+
+    # (4) Stabilized IPW-Weighted T-Learner (reweights treated & control back to target population)
+    m_ipw0 = _lgb_clf(seed=seed + 4).fit(X_tr[T_tr == 0], Y_tr[T_tr == 0], sample_weight=w_sipw[T_tr == 0])
+    m_ipw1 = _lgb_clf(seed=seed + 5).fit(X_tr[T_tr == 1], Y_tr[T_tr == 1], sample_weight=w_sipw[T_tr == 1])
+    scores_te["IPW_Weighted_T_Learner"] = m_ipw1.predict_proba(X_te)[:, 1] - m_ipw0.predict_proba(X_te)[:, 1]
+
+    # (5) Cross-Fitted X-Learner (propensity-weighted CATE imputation)
+    d1_tr = Y_tr[T_tr == 1] - oof_mu0[T_tr == 1]
+    d0_tr = oof_mu1[T_tr == 0] - Y_tr[T_tr == 0]
+    m_x1 = _lgb_reg(seed=seed + 6).fit(X_tr[T_tr == 1], d1_tr)
+    m_x0 = _lgb_reg(seed=seed + 7).fit(X_tr[T_tr == 0], d0_tr)
+    g_te = np.clip(e_te_from_train, 0.05, 0.95)
+    scores_te["Cross_Fitted_X_Learner"] = g_te * m_x0.predict(X_te) + (1.0 - g_te) * m_x1.predict(X_te)
+
+    # (6) Cross-Fitted DR-Learner (AIPW pseudo-outcomes, clipped propensity)
+    psi_dr = (
+        (oof_mu1 - oof_mu0)
+        + T_tr * (Y_tr - oof_mu1) / e_clip
+        - (1 - T_tr) * (Y_tr - oof_mu0) / (1.0 - e_clip)
+    )
+    psi_dr_win = np.clip(psi_dr, np.percentile(psi_dr, 0.5), np.percentile(psi_dr, 99.5))
+    m_dr = _lgb_reg(seed=seed + 8).fit(X_tr, psi_dr_win)
+    scores_te["Cross_Fitted_DR_Learner"] = m_dr.predict(X_te)
+
+    # (7) Overlap-Weighted DR-Learner (Li-Morgan-Zaslavsky w(x) = e(x)*(1-e(x)) eliminates extreme IPW variance!)
+    w_ato_reg = e_clip * (1.0 - e_clip)
+    m_dr_ovl = _lgb_reg(seed=seed + 9).fit(X_tr, psi_dr_win, sample_weight=w_ato_reg)
+    scores_te["Overlap_Weighted_DR_Learner"] = m_dr_ovl.predict(X_te)
+    return scores_te, psi_dr
+
+
+def _with_holm(frontier: pd.DataFrame) -> pd.DataFrame:
+    """Add p-values corrected for testing all coverage levels (Holm)."""
+    out = frontier.copy()
+    for col in ("p_vs_naive", "p_vs_biased_t", "p_vs_random"):
+        out[f"{col}_holm"] = np.round(multipletests(out[col], method="holm")[1], 6)
+    return out
+
+
+def _policy_value(policy: np.ndarray, T: np.ndarray, Y: np.ndarray, mu_hat: np.ndarray) -> Tuple[float, np.ndarray]:
+    """DR-OPE on the trial: extra conversions per 100 users, and each user's influence on that estimate."""
+    p = float(np.mean(T))
+    n = len(T)
+    res, infl = evaluate_policy_dr_ope(policy, T, Y, np.zeros(n), mu_hat, np.zeros((n, 2)), {0: 1.0 - p, 1: p}, outcome_scale=100.0)
+    return res["inc_net_per_user"], infl
+
+
+def _top_share(score: np.ndarray, share: float) -> np.ndarray:
+    return (score >= np.quantile(score, 1.0 - share)).astype(int)
+
+
+def _seed_stability(
+    scores_by_seed: Dict[int, Dict[str, np.ndarray]],
+    T_te: np.ndarray,
+    Y_te: np.ndarray,
+    mu_hat_te: np.ndarray,
+    n_boot: int = 500,
+) -> Dict[str, object]:
+    """How much the results depend on the random seed of the training.
+
+    The trial users are the same for every seed, so this shows training noise only. The noise of the trial is in the
+    bootstrap and in the p-values. The last block averages each model's predictions over the seeds, which removes
+    most of the training noise, and compares again.
+    """
+    seeds = list(scores_by_seed)
+    dr, plain, biased = "Cross_Fitted_DR_Learner", "Naive_Propensity", "Biased_T_Learner"
+    trial_effect = 100.0 * (Y_te[T_te == 1].mean() - Y_te[T_te == 0].mean())
+    blanket, if_blanket = _policy_value(np.ones(len(T_te), dtype=int), T_te, Y_te, mu_hat_te)
+
+    def top30(scores: Dict[str, np.ndarray]) -> Dict[str, object]:
+        value = {m: _policy_value(_top_share(sc, 0.30), T_te, Y_te, mu_hat_te) for m, sc in scores.items()}
+        p = lambda other, infl: compare_policies_paired(value[dr][0], value[dr][1], other, infl)["p_value"]  # noqa: E731
+        return {
+            "per_100": {m: round(v[0], 4) for m, v in value.items()},
+            "dr_vs_random": round(value[dr][0] / (0.30 * blanket), 2),
+            "p_dr_vs_random": round(p(0.30 * blanket, 0.30 * if_blanket), 4),
+            "p_dr_vs_plain": round(p(*value[plain]), 4),
+            "p_dr_vs_biased_t": round(p(*value[biased]), 4),
+        }
+
+    rows = []
+    for sd, scores in scores_by_seed.items():
+        t30 = top30(scores)
+        for m, sc in scores.items():
+            effect = float(np.mean(sc) * 100.0) if m != plain else None
+            rows.append(
+                {
+                    "seed": sd,
+                    "model": m,
+                    "qini": round(compute_qini_and_auuc(Y_te, T_te, sc)["qini_area_over_random"], 2),
+                    "pred_mean_effect_pp": None if effect is None else round(effect, 4),
+                    "effect_abs_error_pp": None if effect is None else round(abs(effect - trial_effect), 4),
+                    "top30_per_100": t30["per_100"][m],
+                    **({k: v for k, v in t30.items() if k != "per_100"} if m == dr else {}),
+                }
+            )
+    runs = pd.DataFrame(rows)
+    qini = runs.pivot(index="seed", columns="model", values="qini").loc[seeds]
+    summary = runs.groupby("model", sort=False).agg(
+        qini_mean=("qini", "mean"), qini_sd=("qini", "std"), qini_min=("qini", "min"), qini_max=("qini", "max"),
+        effect_abs_error_pp=("effect_abs_error_pp", "mean"), top30_per_100=("top30_per_100", "mean"),
+    )  # fmt: skip
+    averaged = {m: np.mean([scores[m] for scores in scores_by_seed.values()], axis=0) for m in scores_by_seed[seeds[0]]}
+    return {
+        "seeds": seeds,
+        "by_model": {m: {k: None if pd.isna(v) else round(float(v), 4) for k, v in r.items()} for m, r in summary.iterrows()},
+        "dr_learner_first_in": int((qini[dr] == qini.max(axis=1)).sum()),
+        "dr_learner_beats_plain_in": int((qini[dr] > qini[plain]).sum()),
+        "dr_learner_beats_biased_t_in": int((qini[dr] > qini[biased]).sum()),
+        "predictions_averaged_over_seeds": {
+            "qini": {m: round(compute_qini_and_auuc(Y_te, T_te, sc)["qini_area_over_random"], 2) for m, sc in averaged.items()},
+            "qini_dr_minus_plain": compare_qini_paired_bootstrap(Y_te, T_te, averaged[dr], averaged[plain], n_boot=n_boot, seed=seeds[0]),
+            "qini_dr_minus_biased_t": compare_qini_paired_bootstrap(Y_te, T_te, averaged[dr], averaged[biased], n_boot=n_boot, seed=seeds[0]),
+            "top30": top30(averaged),
+        },
+        "runs": json.loads(runs.to_json(orient="records")),
+    }
+
+
 def run_lazada_observational_debiasing(
     train_path: Path = LAZADA_TRAIN,
     test_path: Path = LAZADA_TEST,
     seed: int = 42,
+    n_seeds: int = 5,
+    outputs_dir: Optional[Path] = None,
 ) -> Dict[str, object]:
-    """Run complete 1.11M Alibaba/Lazada selection-bias audit & causal debiasing benchmark."""
+    """Train on the biased logs, evaluate on the randomized trial, save tables, figure 08 and JSON."""
     if not (train_path.exists() and test_path.exists()):
         raise FileNotFoundError(
             f"Lazada dataset not found at {LAZADA_DIR}. Download lzd_data_public.zip from "
@@ -166,37 +345,21 @@ def run_lazada_observational_debiasing(
     )
     print(
         f"  [Lazada] Naive Train Lift = {naive_train_lift_pp:+.3f}pp vs TRUE RCT ATE = {true_rct_ate_pp:+.3f}pp "
-        f"(±{1.96*te_ate_se_pp:.3f}pp) -> Selection bias overstates causal lift by {bias_inflation_ratio:.1f}x!"
+        f"(±{1.96*te_ate_se_pp:.3f}pp): the naive difference is {bias_inflation_ratio:.1f}x the trial effect"
     )
 
-    # 2. Cross-Fitted Propensity Model e(X) on Biased Train + Positivity & SMD Balance Audit!
-    skf = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
-    oof_e = np.zeros(len(X_tr), dtype=np.float64)
-    oof_mu0 = np.zeros(len(X_tr), dtype=np.float64)
-    oof_mu1 = np.zeros(len(X_tr), dtype=np.float64)
-    strat = T_tr * 2 + Y_tr.astype(np.int32)
-
-    e_models = []
-    for fold, (tr_i, va_i) in enumerate(skf.split(X_tr, strat)):
-        me = _lgb_clf(seed=seed + fold, n_estimators=200).fit(X_tr[tr_i], T_tr[tr_i])
-        oof_e[va_i] = me.predict_proba(X_tr[va_i])[:, 1]
-        e_models.append(me)
-
-        m0 = _lgb_clf(seed=seed + 10 + fold, n_estimators=200).fit(X_tr[tr_i][T_tr[tr_i] == 0], Y_tr[tr_i][T_tr[tr_i] == 0])
-        m1 = _lgb_clf(seed=seed + 20 + fold, n_estimators=200).fit(X_tr[tr_i][T_tr[tr_i] == 1], Y_tr[tr_i][T_tr[tr_i] == 1])
-        oof_mu0[va_i] = m0.predict_proba(X_tr[va_i])[:, 1]
-        oof_mu1[va_i] = m1.predict_proba(X_tr[va_i])[:, 1]
-
+    # 2. Cross-fitted nuisance models on the logs, and how well weighting restores balance
+    nuisances = _cross_fit_nuisances(X_tr, T_tr, Y_tr, X_te, seed)
+    oof_e, e_te_from_train = nuisances["e"], nuisances["e_test"]
     prop_auc_train = float(roc_auc_score(T_tr, oof_e))
-    # Verify RCT test set has ~0.50 treatment predictability!
-    e_te_from_train = np.mean([m.predict_proba(X_te)[:, 1] for m in e_models], axis=0)
-    prop_auc_rct_test = float(roc_auc_score(T_te, e_te_from_train))
+    prop_auc_rct_test = float(roc_auc_score(T_te, e_te_from_train))  # about 0.5 if the trial was randomized
 
     # Covariate balance (83 features): Unweighted Train vs Stabilized IPW vs Overlap Weighting vs True RCT Test!
     e_clip = np.clip(oof_e, 0.05, 0.95)
     p_treat_tr = float(np.mean(T_tr))
-    w_sipw = np.where(T_tr == 1, p_treat_tr / e_clip, (1.0 - p_treat_tr) / (1.0 - e_clip))
-    # Li-Morgan-Zaslavsky Overlap Weights (ATO): w_1 = 1 - e(x), w_0 = e(x) -> exact finite-sample balance!
+    w_sipw = _stabilized_ipw(T_tr, e_clip)
+    # Overlap weights (Li, Morgan & Zaslavsky): w_1 = 1 - e(x), w_0 = e(x). They balance exactly only when e(x) is a
+    # logistic regression; with a boosted propensity model some features stay unbalanced (see the audit below).
     w_overlap = np.where(T_tr == 1, 1.0 - e_clip, e_clip)
 
     smd_raw_tr = _weighted_smd(X_tr, T_tr, None)
@@ -225,55 +388,10 @@ def run_lazada_observational_debiasing(
         f"-> Overlap={balance_audit['overlap_train_mean_abs_smd']:.4f} (RCT={balance_audit['rct_test_mean_abs_smd']:.4f})"
     )
 
-    # 3. Train 7 Uplift / Debiasing Models STRICTLY on Biased Production Train -> Predict on 181.7k RCT Test!
-    scores_te: Dict[str, np.ndarray] = {}
-
-    # (1) Naive Propensity: P(Y=1 | X)
-    m_naive = _lgb_clf(seed=seed).fit(X_tr, Y_tr)
-    scores_te["Naive_Propensity"] = m_naive.predict_proba(X_te)[:, 1]
-
-    # (2) Biased S-Learner (unadjusted)
-    X_tr_s = np.column_stack([X_tr, T_tr.astype(np.float32)])
-    m_s = _lgb_clf(seed=seed + 1, n_estimators=260, num_leaves=47).fit(X_tr_s, Y_tr)
-    del X_tr_s
-    p1_s = m_s.predict_proba(np.column_stack([X_te, np.ones(len(X_te), dtype=np.float32)]))[:, 1]
-    p0_s = m_s.predict_proba(np.column_stack([X_te, np.zeros(len(X_te), dtype=np.float32)]))[:, 1]
-    scores_te["Biased_S_Learner"] = p1_s - p0_s
-
-    # (3) Biased T-Learner (unadjusted)
-    m_t0 = _lgb_clf(seed=seed + 2).fit(X_tr[T_tr == 0], Y_tr[T_tr == 0])
-    m_t1 = _lgb_clf(seed=seed + 3).fit(X_tr[T_tr == 1], Y_tr[T_tr == 1])
-    mu0_te = m_t0.predict_proba(X_te)[:, 1]
-    mu1_te = m_t1.predict_proba(X_te)[:, 1]
-    scores_te["Biased_T_Learner"] = mu1_te - mu0_te
-
-    # (4) Stabilized IPW-Weighted T-Learner (reweights treated & control back to target population)
-    m_ipw0 = _lgb_clf(seed=seed + 4).fit(X_tr[T_tr == 0], Y_tr[T_tr == 0], sample_weight=w_sipw[T_tr == 0])
-    m_ipw1 = _lgb_clf(seed=seed + 5).fit(X_tr[T_tr == 1], Y_tr[T_tr == 1], sample_weight=w_sipw[T_tr == 1])
-    scores_te["IPW_Weighted_T_Learner"] = m_ipw1.predict_proba(X_te)[:, 1] - m_ipw0.predict_proba(X_te)[:, 1]
-
-    # (5) Cross-Fitted X-Learner (propensity-weighted CATE imputation)
-    d1_tr = Y_tr[T_tr == 1] - oof_mu0[T_tr == 1]
-    d0_tr = oof_mu1[T_tr == 0] - Y_tr[T_tr == 0]
-    m_x1 = _lgb_reg(seed=seed + 6).fit(X_tr[T_tr == 1], d1_tr)
-    m_x0 = _lgb_reg(seed=seed + 7).fit(X_tr[T_tr == 0], d0_tr)
-    g_te = np.clip(e_te_from_train, 0.05, 0.95)
-    scores_te["Cross_Fitted_X_Learner"] = g_te * m_x0.predict(X_te) + (1.0 - g_te) * m_x1.predict(X_te)
-
-    # (6) Cross-Fitted DR-Learner (AIPW pseudo-outcomes, clipped propensity)
-    psi_dr = (
-        (oof_mu1 - oof_mu0)
-        + T_tr * (Y_tr - oof_mu1) / e_clip
-        - (1 - T_tr) * (Y_tr - oof_mu0) / (1.0 - e_clip)
-    )
-    psi_dr_win = np.clip(psi_dr, np.percentile(psi_dr, 0.5), np.percentile(psi_dr, 99.5))
-    m_dr = _lgb_reg(seed=seed + 8).fit(X_tr, psi_dr_win)
-    scores_te["Cross_Fitted_DR_Learner"] = m_dr.predict(X_te)
-
-    # (7) Overlap-Weighted DR-Learner (Li-Morgan-Zaslavsky w(x) = e(x)*(1-e(x)) eliminates extreme IPW variance!)
-    w_ato_reg = e_clip * (1.0 - e_clip)
-    m_dr_ovl = _lgb_reg(seed=seed + 9).fit(X_tr, psi_dr_win, sample_weight=w_ato_reg)
-    scores_te["Overlap_Weighted_DR_Learner"] = m_dr_ovl.predict(X_te)
+    # 3. Seven models trained on the logs only, predicting for the trial users
+    scores_te, psi_dr = _fit_seven_models(X_tr, T_tr, Y_tr, X_te, nuisances, seed)
+    aipw_logs_pp = float(np.mean(psi_dr) * 100.0)
+    aipw_logs_se_pp = float(np.std(psi_dr, ddof=1) / np.sqrt(len(psi_dr)) * 100.0)
 
     # Cross-fitted nuisance outcome model on TRUE RCT TEST for low-variance DR-OPE!
     mu_ope_te = np.zeros((len(X_te), 2), dtype=np.float64)
@@ -293,10 +411,9 @@ def run_lazada_observational_debiasing(
     zero_mu_cost = np.zeros((len(X_te), 2), dtype=float)
 
     model_rows = []
-    qini_curves = {}
+    perfect_area = perfect_qini_area(Y_te, T_te)
     for mname, sc in scores_te.items():
         qc = compute_qini_and_auuc(Y_te, T_te, sc)
-        qini_curves[mname] = qc
         pred_ate_pp = float(np.mean(sc) * 100.0) if mname != "Naive_Propensity" else float("nan")
         ate_abs_err_pp = abs(pred_ate_pp - true_rct_ate_pp) if np.isfinite(pred_ate_pp) else float("nan")
 
@@ -317,6 +434,7 @@ def run_lazada_observational_debiasing(
             {
                 "model": mname,
                 "qini_score": round(qc["qini_area_over_random"], 2),
+                "qini_normalized": round(qc["qini_area_over_random"] / perfect_area, 4),
                 "auuc": round(qc["auuc_over_random_per_user"], 6),
                 "pred_mean_cate_pp": round(pred_ate_pp, 4) if np.isfinite(pred_ate_pp) else None,
                 "true_rct_ate_pp": round(true_rct_ate_pp, 4),
@@ -348,6 +466,7 @@ def run_lazada_observational_debiasing(
     # Shift by +1.0 so net_profit = 1.0 * (best_sc + 1.0) - 1.0 = best_sc while cost = 1.0 per treated user!
     reward_2arm = np.column_stack([np.zeros(len(X_te)), best_sc + 1.0])
     cost_2arm = np.column_stack([np.zeros(len(X_te)), np.ones(len(X_te))])
+    blanket_value, blanket_infl = _policy_value(np.ones(len(X_te), dtype=int), T_te, Y_te, mu_ope_te)
     frontier_rows = []
     for cap in [0.10, 0.20, 0.30, 0.50, 0.70, 1.00]:
         pol_c, dual_info = solve_lagrangian_dual(reward_2arm, cost_2arm, budget=cap * len(X_te), gross_margin=1.0)
@@ -369,16 +488,12 @@ def run_lazada_observational_debiasing(
             pol_nv, T_te, Y_te, zero_cost, mu_ope_te, zero_mu_cost, arm_props_te, outcome_scale=100.0
         )
 
-        # Random cap%
-        rng_r = np.random.default_rng(int(cap * 1000))
-        pol_r = (rng_r.random(len(X_te)) < cap).astype(int)
-        ev_r, if_r = evaluate_policy_dr_ope(
-            pol_r, T_te, Y_te, zero_cost, mu_ope_te, zero_mu_cost, arm_props_te, outcome_scale=100.0
-        )
+        # Random users: the expected value is the blanket effect times the share. (One random draw adds noise.)
+        random_value, if_r = cap * blanket_value, cap * blanket_infl
 
         pt_vs_nv = compare_policies_paired(ev_c["inc_net_per_user"], if_c, ev_nv["inc_net_per_user"], if_nv)
         pt_vs_bt = compare_policies_paired(ev_c["inc_net_per_user"], if_c, ev_bt["inc_net_per_user"], if_bt)
-        pt_vs_r = compare_policies_paired(ev_c["inc_net_per_user"], if_c, ev_r["inc_net_per_user"], if_r)
+        pt_vs_r = compare_policies_paired(ev_c["inc_net_per_user"], if_c, random_value, if_r)
 
         frontier_rows.append(
             {
@@ -389,7 +504,7 @@ def run_lazada_observational_debiasing(
                 "best_debiased_se": round(ev_c["se_per_user"], 4),
                 "biased_t_drope_per_100": round(ev_bt["inc_net_per_user"], 4),
                 "naive_drope_per_100": round(ev_nv["inc_net_per_user"], 4),
-                "random_drope_per_100": round(ev_r["inc_net_per_user"], 4),
+                "random_drope_per_100": round(random_value, 4),
                 "diff_vs_naive_per_100": round(pt_vs_nv["diff_per_user"], 4),
                 "p_vs_naive": round(pt_vs_nv["p_value"], 6),
                 "diff_vs_biased_t_per_100": round(pt_vs_bt["diff_per_user"], 4),
@@ -397,7 +512,7 @@ def run_lazada_observational_debiasing(
                 "p_vs_random": round(pt_vs_r["p_value"], 6),
             }
         )
-    frontier_df = pd.DataFrame(frontier_rows)
+    frontier_df = _with_holm(pd.DataFrame(frontier_rows))
     print("\n  === LAZADA COVERAGE FRONTIER ON 181.7k TRUE RCT (DR-OPE INC CONV / 100 USERS) ===")
     print(frontier_df.to_string(index=False))
 
@@ -423,122 +538,26 @@ def run_lazada_observational_debiasing(
     cal_slope, _ = np.polyfit(dec_df["pred_cate_pp"], dec_df["emp_rct_lift_pp"], 1)
     cal_ece = float(np.mean(np.abs(dec_df["pred_cate_pp"] - dec_df["emp_rct_lift_pp"])))
 
-    # 7. Save Tables & Publication-Grade 2x2 Chart (`08_lazada_observational_debiasing_rct.png`)
-    tables_dir = PROJECT_DIR / "outputs" / "tables"
-    figures_dir = PROJECT_DIR / "outputs" / "figures"
+    # 7. Retrain with other seeds, then write tables, JSON and figure 08
+    stability = None
+    if n_seeds > 1:
+        scores_by_seed = {seed: scores_te}
+        for sd in (seed + 1000 * k for k in range(1, n_seeds)):
+            t_seed = time.perf_counter()
+            scores_by_seed[sd], _ = _fit_seven_models(X_tr, T_tr, Y_tr, X_te, _cross_fit_nuisances(X_tr, T_tr, Y_tr, X_te, sd), sd)
+            print(f"  [Lazada] Retrained with seed {sd} ({time.perf_counter() - t_seed:.0f}s)")
+        stability = _seed_stability(scores_by_seed, T_te, Y_te, mu_ope_te)
+        print(pd.DataFrame(stability["by_model"]).T.to_string())
+    outputs_dir = outputs_dir or PROJECT_DIR / "outputs"
+    tables_dir = outputs_dir / "tables"
+    figures_dir = outputs_dir / "figures"
     tables_dir.mkdir(parents=True, exist_ok=True)
     figures_dir.mkdir(parents=True, exist_ok=True)
     model_df.to_csv(tables_dir / "act3_lazada_debiasing_models.csv", index=False)
     frontier_df.to_csv(tables_dir / "act3_lazada_rct_frontier.csv", index=False)
     dec_df.to_csv(tables_dir / "act3_lazada_deciles.csv", index=False)
-
-    fig, axes = plt.subplots(2, 2, figsize=(15.8, 10.6))
-
-    # Panel A: 12.6x Selection Bias Collapse — Predicted Mean CATE vs True RCT ATE (+0.374pp)
-    ate_lbls = [
-        "Naive Prod\nTrain Diff\n(Biased)",
-        "Biased\nT-Learner",
-        "Biased\nS-Learner",
-        "IPW-Weighted\nT-Learner",
-        "Cross-Fitted\nX-Learner",
-        "Cross-Fitted\nDR-Learner",
-        "Overlap-Wt\nDR-Learner",
-    ]
-    ate_vals = [
-        naive_train_lift_pp,
-        float(np.mean(scores_te["Biased_T_Learner"]) * 100.0),
-        float(np.mean(scores_te["Biased_S_Learner"]) * 100.0),
-        float(np.mean(scores_te["IPW_Weighted_T_Learner"]) * 100.0),
-        float(np.mean(scores_te["Cross_Fitted_X_Learner"]) * 100.0),
-        float(np.mean(scores_te["Cross_Fitted_DR_Learner"]) * 100.0),
-        float(np.mean(scores_te["Overlap_Weighted_DR_Learner"]) * 100.0),
-    ]
-    ate_cols = ["#DC2626", "#F97316", "#FB923C", "#2563EB", "#3B82F6", "#0D9488", "#7C3AED"]
-    ba = axes[0, 0].bar(ate_lbls, ate_vals, color=ate_cols, alpha=0.90)
-    axes[0, 0].axhline(true_rct_ate_pp, color="#059669", ls="--", lw=2.2, label=f"True 181.7k RCT ATE = {true_rct_ate_pp:+.3f}pp")
-    for b, v in zip(ba, ate_vals):
-        axes[0, 0].text(b.get_x() + b.get_width() / 2, v + 0.10, f"{v:+.2f}pp", ha="center", fontsize=8.2, fontweight="bold")
-    axes[0, 0].set_ylim(0, max(ate_vals) * 1.18)
-    axes[0, 0].set_ylabel("Estimated Voucher ATE (pp)")
-    axes[0, 0].set_title(
-        f"A. Selection Bias Forensics (Alibaba Lazada 1.11M): Naive {bias_inflation_ratio:.1f}× Overstatement\n"
-        f"Propensity AUC: Biased Train={prop_auc_train:.3f} vs True RCT={prop_auc_rct_test:.3f}",
-        fontsize=9.8, fontweight="bold",
-    )
-    axes[0, 0].legend(frameon=True, facecolor="white", fontsize=8.5, loc="upper right")
-    axes[0, 0].grid(axis="y", alpha=0.22)
-
-    # Panel B: 83-Feature Covariate Imbalance (Mean & Max |SMD|) Before vs After IPW & Overlap Weighting
-    bal_lbls = ["Raw Biased\nTrain Logs", "Stabilized IPW\nReweighted", "Overlap Weighting\n(Li-Morgan-Zaslavsky)", "True 181.7k\nRCT Test Set"]
-    mean_smds = [
-        balance_audit["raw_train_mean_abs_smd"],
-        balance_audit["sipw_train_mean_abs_smd"],
-        balance_audit["overlap_train_mean_abs_smd"],
-        balance_audit["rct_test_mean_abs_smd"],
-    ]
-    max_smds = [
-        balance_audit["raw_train_max_abs_smd"],
-        balance_audit["sipw_train_max_abs_smd"],
-        balance_audit["overlap_train_max_abs_smd"],
-        balance_audit["rct_test_max_abs_smd"],
-    ]
-    xb = np.arange(len(bal_lbls)); wb = 0.34
-    bb1 = axes[0, 1].bar(xb - wb / 2, mean_smds, width=wb, color="#2563EB", label="Mean |SMD| (83 Features)")
-    bb2 = axes[0, 1].bar(xb + wb / 2, max_smds, width=wb, color="#DC2626", alpha=0.82, label="Max |SMD| (83 Features)")
-    for bars in [bb1, bb2]:
-        for bar in bars:
-            h = bar.get_height()
-            axes[0, 1].text(bar.get_x() + bar.get_width() / 2, h + 0.03, f"{h:.3f}", ha="center", fontsize=8.0, fontweight="bold")
-    axes[0, 1].axhline(0.10, color="#059669", ls=":", lw=1.6, label="Balance Threshold (|SMD| < 0.10)")
-    axes[0, 1].set_xticks(xb); axes[0, 1].set_xticklabels(bal_lbls, fontsize=8.6)
-    axes[0, 1].set_ylim(0, max(max_smds) * 1.22)
-    axes[0, 1].set_ylabel("Standardized Mean Difference (|SMD|)")
-    axes[0, 1].set_title("B. 83-Feature Covariate Balance Restoration\nOverlap Weighting Matches True RCT Covariate Balance", fontsize=9.8, fontweight="bold")
-    axes[0, 1].legend(frameon=True, facecolor="white", fontsize=8.2)
-    axes[0, 1].grid(axis="y", alpha=0.22)
-
-    # Panel C: Held-Out 181.7k TRUE RCT Qini Comparison Across All 7 Models
-    q_cols = ["#0D9488" if m == best_model else ("#94A3B8" if m == "Naive_Propensity" else "#2563EB") for m in model_df["model"]]
-    yq = np.arange(len(model_df))
-    axes[1, 0].barh(yq, model_df["qini_score"], color=q_cols, alpha=0.90)
-    for idx_y, val in enumerate(model_df["qini_score"]):
-        axes[1, 0].text(val + (max(model_df["qini_score"]) * 0.02 if val >= 0 else -max(model_df["qini_score"]) * 0.08), idx_y, f"{val:+.1f}", va="center", fontsize=8.4, fontweight="bold")
-    axes[1, 0].set_yticks(yq); axes[1, 0].set_yticklabels(model_df["model"], fontsize=8.5)
-    axes[1, 0].invert_yaxis()
-    axes[1, 0].axvline(0, color="black", lw=0.8)
-    axes[1, 0].set_xlim(min(0, model_df["qini_score"].min() * 1.2), model_df["qini_score"].max() * 1.22)
-    axes[1, 0].set_xlabel("Held-Out Qini Score on 181,669 True RCT Users")
-    axes[1, 0].set_title(
-        f"C. Ranking on 181.7k True RCT (Trained on 926.7k Biased Logs)\n"
-        f"{best_model} vs Biased_T: {pb_vs_biased_t['qini_diff']:+.1f} (p={pb_vs_biased_t['p_value_two_sided']:.3f}) | vs Naive: {pb_vs_naive['qini_diff']:+.1f} (p={pb_vs_naive['p_value_two_sided']:.2f})",
-        fontsize=9.2, fontweight="bold",
-    )
-    axes[1, 0].grid(axis="x", alpha=0.22)
-
-    # Panel D: Unbiased DR-OPE Coverage Frontier on 181.7k True RCT (Lagrangian Dual vs Biased T vs Naive vs Random)
-    axes[1, 1].plot(frontier_df["coverage_cap_pct"], frontier_df["best_debiased_drope_per_100"], marker="o", lw=2.6, color="#0D9488", label=f"{best_model} + Dual (DR-OPE)")
-    axes[1, 1].fill_between(
-        frontier_df["coverage_cap_pct"],
-        frontier_df["best_debiased_drope_per_100"] - 1.96 * frontier_df["best_debiased_se"],
-        frontier_df["best_debiased_drope_per_100"] + 1.96 * frontier_df["best_debiased_se"],
-        color="#0D9488", alpha=0.14,
-    )
-    axes[1, 1].plot(frontier_df["coverage_cap_pct"], frontier_df["biased_t_drope_per_100"], marker="d", lw=2.0, ls="-.", color="#F97316", label="Biased T-Learner (Unadjusted)")
-    axes[1, 1].plot(frontier_df["coverage_cap_pct"], frontier_df["naive_drope_per_100"], marker="s", lw=2.0, ls="--", color="#2563EB", label="Naive Propensity Targeting")
-    axes[1, 1].plot(frontier_df["coverage_cap_pct"], frontier_df["random_drope_per_100"], marker="^", lw=1.8, ls=":", color="#94A3B8", label="Random Voucher Allocation")
-    axes[1, 1].set_xlabel("Max Voucher Coverage Cap (% of 181.7k RCT Users)")
-    axes[1, 1].set_ylabel("Unbiased DR-OPE Incremental Conv / 100 Users")
-    axes[1, 1].set_title(
-        f"D. Held-Out 181.7k RCT Policy Frontier (DR-OPE)\n"
-        f"Lagrangian Dual Runtime: {frontier_df['dual_runtime_ms'].median():.1f} ms for 181.7k Users",
-        fontsize=9.6, fontweight="bold",
-    )
-    axes[1, 1].legend(frameon=True, facecolor="white", fontsize=8.2, loc="lower right")
-    axes[1, 1].grid(alpha=0.22)
-
-    plt.tight_layout()
-    fig.savefig(figures_dir / "08_lazada_observational_debiasing_rct.png", bbox_inches="tight")
-    plt.close(fig)
+    if stability:
+        pd.DataFrame(stability["runs"]).to_csv(tables_dir / "act3_lazada_seed_stability.csv", index=False)
 
     out = {
         "dataset": "Alibaba Lazada Real E-Commerce Voucher Production Dataset (SIGKDD 2022 DESCN)",
@@ -558,6 +577,10 @@ def run_lazada_observational_debiasing(
             "true_rct_ate_pp": round(true_rct_ate_pp, 4),
             "true_rct_ate_ci95_pp": [round(true_rct_ate_pp - 1.96 * te_ate_se_pp, 4), round(true_rct_ate_pp + 1.96 * te_ate_se_pp, 4)],
             "bias_overstatement_factor": round(bias_inflation_ratio, 2),
+            # The trial users are not the log users (3.52% vs 1.99% convert), so part of the gap between the naive
+            # difference and the trial is population, not bias. This is the adjusted effect for the log users.
+            "aipw_effect_on_log_population_pp": round(aipw_logs_pp, 4),
+            "aipw_effect_on_log_population_se_pp": round(aipw_logs_se_pp, 4),
         },
         "covariate_balance_audit": balance_audit,
         "best_model": best_model,
@@ -566,21 +589,141 @@ def run_lazada_observational_debiasing(
             f"{best_model}_vs_Naive_Propensity": pb_vs_naive,
             f"{best_model}_vs_Biased_T_Learner": pb_vs_biased_t,
         },
-        "coverage_frontier_drope": frontier_rows,
+        "coverage_frontier_drope": frontier_df.to_dict(orient="records"),
         "decile_calibration": {
             "slope": round(float(cal_slope), 4),
             "ece_pp": round(cal_ece, 4),
             "deciles": dec_rows,
         },
+        "seed_stability": stability,
         "runtime_sec": round(time.perf_counter() - t0_all, 2),
     }
 
-    (PROJECT_DIR / "outputs" / "lazada_debiasing_results.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(f"  [Lazada] Completed in {out['runtime_sec']:.1f}s -> saved lazada_debiasing_results.json & 08_lazada_observational_debiasing_rct.png!")
+    (outputs_dir / "lazada_debiasing_results.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    plot_lazada_results(out, figures_dir)
+    print(f"  [Lazada] Completed in {out['runtime_sec']:.1f}s -> lazada_debiasing_results.json, tables/act3_lazada_*.csv, figure 08")
     return out
 
 
+def _p_text(p: float) -> str:
+    return "p < 0.001" if p < 0.001 else f"p = {p:.3f}" if p < 0.01 else f"p = {p:.2f}"
+
+
+def plot_lazada_results(out: Dict[str, object], figures_dir: Path) -> None:
+    """Figure 08, drawn from the results JSON alone."""
+    ink, gray, teal, blue, orange = "#334155", "#94A3B8", "#0F766E", "#2563EB", "#EA580C"
+    names = {
+        "Naive_Propensity": "Plain conversion model",
+        "Biased_S_Learner": "S-Learner, unadjusted",
+        "Biased_T_Learner": "T-Learner, unadjusted",
+        "IPW_Weighted_T_Learner": "T-Learner, IPW",
+        "Cross_Fitted_X_Learner": "X-Learner",
+        "Cross_Fitted_DR_Learner": "DR-Learner",
+        "Overlap_Weighted_DR_Learner": "DR-Learner, overlap weights",
+    }
+    bias, balance = out["selection_bias_forensics"], out["covariate_balance_audit"]
+    models = pd.DataFrame(out["model_comparison_on_true_rct"])
+    front = pd.DataFrame(out["coverage_frontier_drope"])
+    best = out["best_model"]
+    fig, axes = plt.subplots(2, 2, figsize=(15.8, 9.6))
+
+    def hbar(ax, labels, values, colors, fmt, height=0.55):
+        y = np.arange(len(labels))[::-1]
+        ax.barh(y, values, height=height, color=colors)
+        for yi, v in zip(y, values):
+            ax.text(v + max(values) * 0.012, yi, fmt.format(v), va="center", fontsize=9, color=ink)
+        ax.set_yticks(y, labels, fontsize=9)
+        ax.set_xlim(0, max(values) * 1.12)
+        ax.grid(axis="x", alpha=0.22)
+        ax.set_axisbelow(True)
+
+    # A. Average effect: naive difference and model averages against the trial
+    ax = axes[0, 0]
+    est = models.dropna(subset=["pred_mean_cate_pp"]).sort_values("pred_mean_cate_pp", ascending=False)
+    hbar(
+        ax,
+        ["Treated minus control in the logs"] + [names[m] for m in est["model"]],
+        [bias["naive_train_lift_pp"]] + est["pred_mean_cate_pp"].tolist(),
+        [gray] + [teal if m == best else gray for m in est["model"]],
+        "{:.2f}",
+    )
+    ax.axvspan(*bias["true_rct_ate_ci95_pp"], color=orange, alpha=0.18, lw=0)
+    ax.axvline(bias["true_rct_ate_pp"], color=orange, lw=1.6, label=f"Randomized trial: {bias['true_rct_ate_pp']:.2f} pp (band: 95% CI)")
+    ax.set_xlabel("Average effect of a voucher on conversion (percentage points)")
+    ax.set_title("A. Average effect: the models are much closer to the trial than the logs, but still too high", fontsize=10.2, fontweight="bold", loc="left")
+    ax.legend(frameon=False, fontsize=9, loc="lower right")
+
+    # B. Features that remain unbalanced
+    ax = axes[0, 1]
+    counts = [balance[f"{k}_n_feats_smd_gt_01"] for k in ("raw_train", "sipw_train", "overlap_train")]
+    hbar(ax, ["Logs as they are", "Inverse-propensity weights", "Overlap weights"], counts, [gray, gray, teal], "{:.0f}", height=0.32)
+    ax.set_xlim(0, out["n_features"])
+    ax.set_xlabel(f"Features with |standardized mean difference| > 0.10 (out of {out['n_features']})")
+    ax.set_title(f"B. Weighting reduces imbalance, but {counts[-1]} features stay above the usual 0.10 limit", fontsize=10.2, fontweight="bold", loc="left")
+
+    # C. Ranking on the trial: mean of the training runs, one dot per run
+    ax = axes[1, 0]
+    stability = out.get("seed_stability")
+    ax.set_xlabel("Qini area over random targeting, 181,669 trial users")
+    if stability:
+        by_model = pd.DataFrame(stability["by_model"]).T.sort_values("qini_mean", ascending=False)
+        runs = pd.DataFrame(stability["runs"])
+        n = len(stability["seeds"])
+        y = np.arange(len(by_model))[::-1]
+        ax.barh(y, by_model["qini_mean"], height=0.55, color=[teal if m == best else gray for m in by_model.index])
+        for yi, (m, row) in zip(y, by_model.iterrows()):
+            q = runs.loc[runs["model"] == m, "qini"]
+            ax.scatter(q, np.full(len(q), yi), s=22, color=ink, edgecolors="white", linewidths=0.7, zorder=3)
+            ax.text(row["qini_max"] + 1.5, yi, f"{row['qini_mean']:.0f}", va="center", fontsize=9, color=ink)
+        ax.set_yticks(y, [names[m] for m in by_model.index], fontsize=9)
+        ax.set_xlim(0, by_model["qini_max"].max() * 1.12)
+        ax.grid(axis="x", alpha=0.22)
+        ax.set_axisbelow(True)
+        ax.set_xlabel(f"Qini area over random targeting, 181,669 trial users (bar: mean of {n} training runs, dots: runs)")
+        p_plain = stability["predictions_averaged_over_seeds"]["qini_dr_minus_plain"]["p_value_two_sided"]
+        verdict = "significant" if p_plain < 0.05 else "not significant"
+        title = f"C. DR-Learner ranks first in {stability['dr_learner_first_in']} of {n} runs; lead over the plain model {verdict} ({_p_text(p_plain)})"
+    else:
+        rank = models.sort_values("qini_score", ascending=False)
+        hbar(ax, [names[m] for m in rank["model"]], rank["qini_score"].tolist(), [teal if m == best else gray for m in rank["model"]], "{:.1f}")
+        p = {k: out["paired_bootstrap_qini"][f"{best}_vs_{k}"]["p_value_two_sided"] for k in ("Naive_Propensity", "Biased_T_Learner")}
+        title = f"C. {names[best]} ranks first: {_p_text(p['Naive_Propensity'])} vs the plain model, {_p_text(p['Biased_T_Learner'])} vs T-Learner"
+    ax.set_title(title, fontsize=10.2, fontweight="bold", loc="left")
+
+    # D. Value of targeting a share of users
+    ax = axes[1, 1]
+    x = front["coverage_cap_pct"]
+    ax.fill_between(
+        x,
+        front["best_debiased_drope_per_100"] - 1.96 * front["best_debiased_se"],
+        front["best_debiased_drope_per_100"] + 1.96 * front["best_debiased_se"],
+        color=teal, alpha=0.10, lw=0,
+    )
+    for col, label, color in (
+        ("best_debiased_drope_per_100", f"{names[best]} (band: 95% CI)", teal),
+        ("naive_drope_per_100", names["Naive_Propensity"], blue),
+        ("biased_t_drope_per_100", names["Biased_T_Learner"], orange),
+        ("random_drope_per_100", "Random users", gray),
+    ):
+        ax.plot(x, front[col], marker="o", ms=6, lw=2, color=color, markeredgecolor="white", label=label)
+    at30 = front.set_index("coverage_cap_pct").loc[30]
+    ax.set_xlabel("Largest share of users who may get a voucher (%). First training run; p-values corrected for six levels (Holm)")
+    ax.set_ylabel("Extra conversions per 100 users (DR-OPE)")
+    ax.set_ylim(0, None)
+    ax.set_title(
+        f"D. Top 30%: {at30['best_debiased_drope_per_100'] / at30['random_drope_per_100']:.1f}x random ({_p_text(at30['p_vs_random_holm'])}); "
+        f"against the T-Learner {_p_text(at30['p_vs_biased_t_holm'])}",
+        fontsize=10.2, fontweight="bold", loc="left",
+    )
+    ax.legend(frameon=False, fontsize=9, loc="lower right")
+    ax.grid(alpha=0.22)
+
+    plt.tight_layout()
+    fig.savefig(figures_dir / "08_lazada_observational_debiasing_rct.png", bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    run_lazada_observational_debiasing()
+    parser = argparse.ArgumentParser(description="Act III: Lazada vouchers, biased logs -> randomized trial")
+    parser.add_argument("--seeds", type=int, default=5, help="train all models with this many random seeds")
+    run_lazada_observational_debiasing(n_seeds=parser.parse_args().seeds)

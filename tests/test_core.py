@@ -1,5 +1,5 @@
-"""Automated pytest verification suite covering mathematical exactness, statistical gating,
-OR optimality & scalability, SQL AST security, true Simpson's Paradox, and strict adversarial verification."""
+"""Tests for both projects: solvers and metrics, the attribution gate, the number checker, the agent flow with a
+scripted model, the scoring rules, and that saved results and README files agree with the code."""
 from __future__ import annotations
 
 import json
@@ -10,9 +10,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from project1_uplift_subsidy.src import visualizations
+from project1_uplift_subsidy.src import lazada_debias, visualizations
 from project1_uplift_subsidy.src.data_loader import PROJECT_DIR
-from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc
+from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc, perfect_qini_area
 from project1_uplift_subsidy.src.lookup_benchmark import lookup_table_policy
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
 from project2_analytics_copilot.eval.rescore_saved_reports import rescore
@@ -329,3 +329,27 @@ def test_lookup_table_policy_learns_from_training_averages_only():
     # 10 RMB redeemed half the time plus 0.3 to send = 5.3 per user; a budget for 100 of them reaches 100
     arms = lookup_table_policy(train, test, ["seg"], budget=530.0, gross_margin=0.3)
     assert abs(int((arms > 0).sum()) - 100) <= 1
+
+
+def test_normalized_qini_is_one_for_the_perfect_ranking():
+    rng = np.random.default_rng(0)
+    n = 20_000
+    t = rng.integers(0, 2, n)
+    s = rng.normal(size=n)
+    y = (rng.random(n) < 0.05 + 0.04 * t * (s > 0)).astype(int)
+    area = perfect_qini_area(y, t)
+    ideal = compute_qini_and_auuc(y, t, y * t - y * (1 - t))["qini_area_over_random"] / area
+    assert 0.97 < ideal <= 1.0  # slightly below 1: the curve counts no gain before the first control user
+    assert 0.0 < compute_qini_and_auuc(y, t, s)["qini_area_over_random"] / area < 0.5
+
+
+def _saved(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_lazada_figure_and_corrected_p_values_come_from_the_saved_results(tmp_path):
+    lz = _saved(PROJECT_DIR / "outputs" / "lazada_debiasing_results.json")
+    plain = pd.DataFrame(lz["coverage_frontier_drope"]).drop(columns=["p_vs_naive_holm", "p_vs_biased_t_holm", "p_vs_random_holm"])
+    assert lazada_debias._with_holm(plain).to_dict(orient="records") == lz["coverage_frontier_drope"]
+    lazada_debias.plot_lazada_results(lz, tmp_path)
+    assert (tmp_path / "08_lazada_observational_debiasing_rct.png").exists()
