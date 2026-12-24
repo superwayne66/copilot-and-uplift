@@ -1,11 +1,22 @@
 [theme]
-primaryColor = "#0F766E"
+base = "light"
+primaryColor = "#008069"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F8FAFC"
-textColor = "#0F172A"
-font = "sans serif"
+secondaryBackgroundColor = "#F3F6F5"
+textColor = "#14211F"
+borderColor = "#DCE3E1"
+linkColor = "#008069"
+baseRadius = "8px"
+showWidgetBorder = true
+headingFontSizes = ["2.5rem", "1.75rem", "1.3rem", "1.1rem", "1rem", "0.9rem"]
+# system fonts only: nothing to download, and Chinese text looks native on every machine
+font = "-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif"
+
+[client]
+toolbarMode = "viewer"  # same toolbar on your own machine as in the hosted demo
 
 [server]
 headless = true
-enableCORS = false
-enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false

@@ -1,0 +1,38 @@
+[data-testid="stMainBlockContainer"] { max-width: 1120px; padding-top: 5rem; padding-bottom: 4rem; }
+h1, h2, h3 { letter-spacing: -0.01em; }
+.lead { font-size: 1.12rem; line-height: 1.75; color: #45524F; max-width: 38em; margin: 0; }
+.big { font-size: clamp(2.1rem, 4.6vw, 3.3rem); font-weight: 750; line-height: 1.18; letter-spacing: -0.02em; margin: 0 0 1rem; }
+.small { font-size: 0.86rem; line-height: 1.65; color: #5F6D6A; margin: 0; }
+.lead + .small, .small + .small { margin-top: 0.6rem; }
+.lead a, .small a { color: #006B58; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.2rem 2rem; margin: 0.4rem 0 0.8rem; }
+.fact { border-top: 2px solid #14211F; padding-top: 0.7rem; }
+.fact b { display: block; font-size: 1.9rem; font-weight: 720; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.fact span { display: block; font-size: 0.95rem; line-height: 1.55; margin-top: 0.3rem; }
+.fact em { display: block; font-style: normal; font-size: 0.84rem; line-height: 1.5; color: #5F6D6A; margin-top: 0.2rem; }
+
+.report { background: #F3F6F5; border-radius: 10px; padding: 1.15rem 1.35rem; font-size: 0.97rem; line-height: 1.95; overflow-wrap: anywhere; }
+.report p { margin: 0 0 0.7rem; }
+.report p:last-child { margin-bottom: 0; }
+.report.short { font-size: 1.05rem; }
+.num-ok { border-bottom: 2px solid #008069; padding-bottom: 1px; cursor: help; }
+.num-bad { background: #FCE4D8; border-bottom: 2px solid #C2410C; color: #8A2C07; padding: 1px 3px; border-radius: 3px 3px 0 0; cursor: help; font-weight: 600; }
+.legend { font-size: 0.84rem; color: #5F6D6A; margin: 0.55rem 0 0; line-height: 1.7; }
+
+.verdict { display: inline-block; font-weight: 650; font-size: 0.92rem; padding: 0.18rem 0.65rem; border-radius: 999px; margin: 0 0.4rem 0.35rem 0; }
+.verdict.good { background: #DDF1EC; color: #00594F; }
+.verdict.bad { background: #FCE4D8; color: #8A2C07; }
+.verdict.plain { background: #EDF1F0; color: #45524F; }
+
+.matrix > div { display: grid; grid-template-columns: 12.5rem 1fr 8.2rem; gap: 0.3rem 1rem; align-items: center; font-size: 0.92rem; margin-bottom: 0.5rem; }
+.matrix .cells { display: flex; gap: 10px; }
+.matrix .cells div { display: flex; gap: 3px; }
+.matrix .cells i { flex: 1; min-width: 5px; height: 22px; border-radius: 3px; background: #008069; }
+.matrix .cells i.miss { background: #FFFFFF; box-shadow: inset 0 0 0 2px #C2410C; }
+.matrix .score { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .matrix > div { grid-template-columns: 1fr auto; margin-bottom: 0.9rem; }
+  .matrix .cells { grid-column: 1 / -1; grid-row: 2; gap: 7px; }
+  .matrix .cells div { gap: 2px; }
+}

@@ -19,6 +19,7 @@ from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_m
 from project2_analytics_copilot.eval.rescore_saved_reports import rescore
 from project2_analytics_copilot.src import agent as agent_mod
 from project2_analytics_copilot.src.agent import ABLATION_CONFIGS, AnalyticsCopilotAgent, parse_intent
+from project2_analytics_copilot.src.blind_eval import load_clean_weeks, try_anomaly
 from project2_analytics_copilot.src.attribution_engine import (
     _aov_change_z,
     _margin_change_z,
@@ -30,8 +31,8 @@ from project2_analytics_copilot.src.evaluator import concludes_simpsons_paradox,
 from project2_analytics_copilot.src.llm_client import LLMResponse
 from project2_analytics_copilot.src.mcp_server import handle_mcp_request
 from project2_analytics_copilot.src.retriever import HybridRAGRetriever
-from project2_analytics_copilot.src.sql_guard import validate_readonly_sql
-from project2_analytics_copilot.src.verifier import verify_numerical_accuracy
+from project2_analytics_copilot.src.sql_guard import execute_readonly_sql, validate_readonly_sql
+from project2_analytics_copilot.src.verifier import annotate, verify_numerical_accuracy
 from project2_analytics_copilot.src.warehouse_builder import DB_PATH, PROJECT2_DIR
 
 
@@ -106,6 +107,15 @@ def _accepts(sentence, attribution, **pool):
     return verify_numerical_accuracy(sentence, {"sql_rows": [], "attribution": attribution, **pool})["numerical_accuracy"] == 1.0
 
 
+def test_select_cannot_read_files(tmp_path):
+    secret = tmp_path / "secret.csv"
+    secret.write_text("token\nabc\n", encoding="utf-8")
+    for source in (f"read_csv_auto('{secret}')", f"read_text('{secret}')", f"glob('{tmp_path}/*')"):
+        res = execute_readonly_sql(f"SELECT * FROM {source}")
+        assert not res.success and "disabled by configuration" in res.error, source
+    assert execute_readonly_sql("SELECT COUNT(*) AS n FROM fact_orders").df["n"][0] == 49184
+
+
 def test_verifier_rejects_random_percentages_and_accepts_grounded():
     attr = _east_china_w16()
     rng = random.Random(42)
@@ -149,6 +159,22 @@ class _ScriptedLLM:
     def complete(self, system_prompt, user_prompt, tag="default"):
         self.prompts.append(user_prompt)
         return LLMResponse(self.answers.pop(0), "stub", 10, 10, 0.1, 0.0)
+
+
+def test_verifier_accepts_a_repeated_percentage_without_its_sign_and_ignores_names():
+    late = {"sql_rows": [{"late_delivery_rate_pct": 8.11}]}
+    assert not verify_numerical_accuracy("延迟率为 8.11%。查询返回 late_delivery_rate_pct = 8.11。", late)["unverified_details"]
+    assert verify_numerical_accuracy("延迟率为 8.31%。查询返回 late_delivery_rate_pct = 8.31。", late)["verified_claims"] == 0
+    price = {"sql_rows": [{"sku_name": "智能家电_SKU_19", "unit_price": 1416.08}]}
+    assert verify_numerical_accuracy("智能家电_SKU_19 单价居首。", price)["total_claims"] == 0  # not "19 orders"
+
+
+def test_annotate_points_at_each_number_and_its_evidence():
+    text = "**结论：** 第16周 GMV 下降（-22.0%），毛利率 `margin_pct` 为 31.4%。"
+    marks = annotate(text, {"attribution": {"headline_kpis": {"gmv_wow_pct": -22.0, "margin_curr_pct": 29.8}}})
+    assert [(m["text"], m["ok"]) for m in marks] == [("-22.0%", True), ("31.4%", False)]
+    assert all(text[m["start"]: m["end"]] == m["text"] for m in marks)
+    assert marks[0]["evidence_source"] == "headline_kpis/gmv_wow_pct"
 
 
 def test_agent_repairs_a_report_with_the_wrong_direction():
@@ -215,6 +241,14 @@ def test_clean_weeks_are_rarely_flagged(metric, max_flagged):
         for r in ("华东", "华南", "华北", "西南", "华中")
     )
     assert flagged <= max_flagged
+
+
+def test_a_planted_anomaly_is_found_and_an_untouched_week_is_quiet():
+    clean, cause = load_clean_weeks(), {"category": "智能家电"}
+    quiet = try_anomaly(clean, "gmv", "华东", 5, cause, 0.0)
+    assert quiet["gated"] == [] and len(quiet["ungated"]) >= 4 and quiet["share_of_orders"] == 0.0
+    for metric, strength in (("gmv", 0.6), ("aov", 0.4), ("margin", 0.2), ("refund_rate", 0.3), ("cvr", 0.6)):
+        assert try_anomaly(clean, metric, "华东", 5, cause, strength)["gated"] == [("category", "智能家电")], metric
 
 
 def test_cvr_cause_in_one_segment_does_not_drag_in_devices():
@@ -358,13 +392,24 @@ def test_lazada_figure_and_corrected_p_values_come_from_the_saved_results(tmp_pa
     assert (tmp_path / "08_lazada_observational_debiasing_rct.png").exists()
 
 
-def test_lazada_data_fusion_figure_and_summary(tmp_path):
-    df_res = _saved(PROJECT_DIR / "outputs" / "lazada_data_fusion_results.json")
-    assert len(df_res["seeds"]) == 5
-    fs = df_res["five_seed_summary"]
-    assert fs["Fusion_Affine_Calibrated"]["decile_ece_pp_mean"] < fs["Obs_DR_Only"]["decile_ece_pp_mean"]
-    assert fs["Fusion_Affine_Calibrated"]["qini_mean"] > fs["RCT_5pct_Only"]["qini_mean"]
-    lazada_data_fusion.plot_data_fusion_results(df_res, tmp_path)
+def test_holdout_correction_matches_the_average_and_keeps_the_order():
+    rng = np.random.default_rng(0)
+    raw_hold, raw_rest = rng.normal(0.01, 0.02, 4000), rng.normal(0.01, 0.02, 1000)
+    pred, slope = lazada_data_fusion.correct_with_holdout(raw_hold, raw_rest, 0.002 + 0.25 * raw_hold)
+    assert slope == pytest.approx(0.25) and np.allclose(pred["scaled"], 0.002 + 0.25 * raw_rest)
+    assert np.unique(pred["one_number"]).size == 1
+    # a holdout that sees the opposite relation gives everyone the same number instead of reversing the ranking
+    pred, slope = lazada_data_fusion.correct_with_holdout(raw_hold, raw_rest, 0.002 - 0.25 * raw_hold)
+    assert slope < 0 and np.ptp(pred["scaled"]) == 0
+
+
+def test_holdout_results_and_figure(tmp_path):
+    res = _saved(PROJECT_DIR / "outputs" / "lazada_data_fusion_results.json")
+    size = {r["holdout_share_pct"]: r["tenths_error_pp"] for r in res["by_size"]}
+    # at 5% most of the gain needs no model
+    raw, one, scaled = (size[5.0][m]["mean"] for m in ("raw", "one_number", "scaled"))
+    assert (raw - one) > 0.9 * (raw - scaled)
+    lazada_data_fusion.plot_data_fusion_results(res, tmp_path)
     assert (tmp_path / "09_lazada_rct_data_fusion.png").exists()
 
 
@@ -386,6 +431,8 @@ def test_mcp_server_jsonrpc_tools_and_ddl_block():
     assert init["result"]["serverInfo"]["name"] == "datamind-analytics-copilot"
     tools = handle_mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = {t["name"] for t in tools["result"]["tools"]}
+    assert handle_mcp_request({"jsonrpc": "2.0", "id": 3, "method": "ping"})["result"] == {}
+    assert handle_mcp_request({"jsonrpc": "2.0", "method": "notifications/cancelled"}) is None
     assert {"inspect_schema", "query_readonly_sql", "run_gated_attribution", "verify_report_numbers"} <= names
 
     if DB_PATH.exists():
@@ -399,6 +446,12 @@ def test_mcp_server_jsonrpc_tools_and_ddl_block():
         })
         bad_payload = json.loads(bad["result"]["content"][0]["text"])
         assert not bad_payload["ok"] and bad_payload["blocked_security"]
+
+        files = handle_mcp_request({
+            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {"name": "query_readonly_sql", "arguments": {"sql": "SELECT * FROM read_text('README.md')"}},
+        })
+        assert files["result"]["isError"]
 
         good = handle_mcp_request({
             "jsonrpc": "2.0", "id": 5, "method": "tools/call",
@@ -418,12 +471,20 @@ def test_mcp_server_jsonrpc_tools_and_ddl_block():
     assert ver_payload["ok"] and ver_payload["numerical_accuracy"] == 1.0
 
 
-def test_olist_zero_shot_saved_results_integrity():
+def test_olist_saved_results():
     ol = _saved(PROJECT2_DIR / "outputs" / "olist_zero_shot_results.json")
-    assert ol["n_tasks"] == 10 and ol["n_success"] == 9
+    assert ol["n_tasks"] == 10 and ol["n_success"] == 10
     assert ol["real_sql_exec_accuracy_pct"] == 100.0
     assert ol["warehouse"]["n_tables"] == 9
     assert sum(ol["warehouse"]["table_row_counts"].values()) == 1_550_922
+
+
+@pytest.mark.parametrize("view", ["home", "coupons", "budget", "agent", "lab", "results"])
+def test_dashboard_page_runs(view):
+    from streamlit.testing.v1 import AppTest
+
+    page = AppTest.from_string(f"from dashboard.views import {view}\n{view}.render()", default_timeout=60).run()
+    assert not page.exception, page.exception
 
 
 def test_readme_numbers_match_the_saved_results():
@@ -439,13 +500,15 @@ def test_readme_numbers_match_the_saved_results():
     runs = lz["seed_stability"]
     dr = runs["by_model"]["Cross_Fitted_DR_Learner"]
     vs_random = [r["dr_vs_random"] for r in runs["runs"] if r["model"] == "Cross_Fitted_DR_Learner"]
-    fs = lz_f["five_seed_summary"]
+    five = next(r for r in lz_f["by_size"] if r["holdout_share_pct"] == 5.0)
     rule = p1["act1_hillstrom_forensic_audit"]["one_line_rule_vs_ml_visits_per_100"]
     criteo = p1["act2_criteo_13_98m_scale"]
     gate = p2["blind_240_anomaly_40_null_eval"]["comparison"]
     checker = p2["verifier_adversarial_audit"]
     config = {r["config"][0]: r for r in p2["agent_ablation_uniform_5way"]}
     n_tasks = int(p2["agent_ablation_uniform_5way"][0]["n_tasks"])
+    caught = checker["corrupted_real_reports"]["noticed"]["current"]  # "352/364" noticed -> "12 of 364" let through
+    noticed = {k: "{} of {}".format(int(v.split("/")[1]) - int(v.split("/")[0]), v.split("/")[1]) for k, v in caught.items()}
 
     both_readmes = [
         f"{bias['bias_overstatement_factor']:.1f} times",
@@ -458,14 +521,12 @@ def test_readme_numbers_match_the_saved_results():
     quoted = {
         root / "README.md": both_readmes
         + [
-            f"{fs['Obs_DR_Only']['decile_ece_pp_mean']:.2f} to {fs['Fusion_Affine_Calibrated']['decile_ece_pp_mean']:.2f} points",
-            f"Qini {fs['Fusion_Affine_Calibrated']['qini_mean']:.1f} vs {fs['RCT_5pct_Only']['qini_mean']:.1f}",
             f"{gate['Ungated_Baseline']['overall_precision_pct']:.0f}% to {gate['Statistically_Gated_FDR']['overall_precision_pct']:.0f}%",
             f"{checker['random_pct_accepted_pct']['current']['two_decimals']}%",
             f"{checker['random_pct_accepted_pct']['flat_bag']['two_decimals']}%",
             f"notices {checker['corrupted_real_reports']['noticed_pct']['current']['changed_figure']:.0f}%",
-            f"from {config['A']['cost_per_task_usd'] * 100:.1f} to {config['E']['cost_per_task_usd'] * 100:.1f} US cents",
-            f"**{ol['n_success']} of {ol['n_tasks']}** end-to-end",
+            f"answers **{config['E']['n_success']}** correctly",
+            f"table schema {config['A']['n_success']}, at {config['E']['cost_per_task_usd'] * 100:.1f} instead of {config['A']['cost_per_task_usd'] * 100:.1f} US cents",
         ],
         PROJECT_DIR / "README.md": both_readmes
         + [
@@ -474,8 +535,8 @@ def test_readme_numbers_match_the_saved_results():
             f"p = {criteo['paired_bootstrap_qini_best_vs_naive']['p_value_two_sided']:.2f}",
             f"{lz['covariate_balance_audit']['raw_train_n_feats_smd_gt_01']} of {lz['n_features']} features",
             f"overlap weights {lz['covariate_balance_audit']['overlap_train_n_feats_smd_gt_01']}",
-            f"{fs['Obs_DR_Only']['decile_ece_pp_mean']:.2f} → {fs['Fusion_Affine_Calibrated']['decile_ece_pp_mean']:.2f}",
-            f"{fs['Fusion_Affine_Calibrated']['qini_mean']:.1f} → {fs['RCT_5pct_Only']['qini_mean']:.1f}",
+            " | ".join(f"{five['tenths_error_pp'][m]['mean']:.2f}" for m in ("raw", "one_number", "scaled")),
+            f"standard error of {five['estimate_se_pp']:.2f} points",
         ]
         + [f"({r['qini_min']:.0f}–{r['qini_max']:.0f})" for r in runs["by_model"].values()]
         + [f"{r['top30_per_100']:.3f}" for r in runs["by_model"].values()]
@@ -486,18 +547,13 @@ def test_readme_numbers_match_the_saved_results():
             f"{p2['warehouse']['table_row_counts']['fact_orders']:,} orders",
             f"{gate['Ungated_Baseline']['overall_precision_pct']:.1f}%",
             f"{gate['Statistically_Gated_FDR']['overall_precision_pct']:.1f}%",
-            f"**{ol['n_success']} of {ol['n_tasks']} ({ol['task_success_rate_pct']:.0f}%)**",
-            f"${ol['mean_cost_per_task_usd']:.4f}/task",
+            f"{ol['mean_cost_per_task_usd'] * 100:.2f}¢ per question",
+            f"**{noticed['changed_figure']}**",
+            f"**{noticed['reversed_direction']}**",
         ]
         + [f"{r['precision_pct']}% | {r['recall_over_8pct_pct']}% | {r['clean_weeks_flagged']} of 40" for r in p2["engine_check_by_metric"].values()]
         + [f"{checker['random_pct_accepted_pct'][k]['two_decimals']}%" for k in ("flat_bag", "current")]
-        + [
-            f"{r['n_success']} of {n_tasks}" for r in config.values()
-        ]
-        + [
-            f"| {r['rc_f1_pct']:.0f}% |" if r['config'][0] not in "DE" else f"| **{r['rc_f1_pct']:.0f}%** |"
-            for r in config.values()
-        ],
+        + [f"| {r['n_success']} of {n_tasks} | {r['rc_f1_pct']:.0f}% |" for r in config.values()],
     }
     missing = [f"{path.parent.name}/{path.name}: {q!r}" for path, items in quoted.items() for q in items if q not in path.read_text(encoding="utf-8")]
     assert not missing, "\n".join(missing)

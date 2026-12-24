@@ -19,7 +19,7 @@ from __future__ import annotations
 import random
 import re
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import duckdb
 import numpy as np
@@ -188,15 +188,21 @@ def _inject_anomaly(
     week: int,
     cause: Dict[str, str],
     rng: np.random.Generator,
+    strength: Optional[float] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, float]:
-    """Damage one metric inside one slice for one week. Returns the tables and the share of orders affected."""
+    """Damage one metric inside one slice for one week. Returns the tables and the share of orders affected.
+
+    strength: share of the slice that is hit (gmv, refund_rate, cvr), price cut (aov) or extra cost as a share of
+    GMV (margin). Drawn at random when it is None.
+    """
     o, i, s = orders.copy(), items.copy(), sessions.copy()
+    draw = lambda lo, hi: rng.uniform(lo, hi) if strength is None else strength  # noqa: E731
     if metric == "cvr":
         m = (s["region"] == region) & (s["week_num"] == week) & (s["is_converted"] == 1)
         total = int(m.sum())
         for d, v in cause.items():
             m &= s[d] == v
-        hit = rng.choice(s.index[m], int(m.sum() * rng.uniform(0.40, 0.80)), replace=False)
+        hit = rng.choice(s.index[m], int(m.sum() * draw(0.40, 0.80)), replace=False)
         s.loc[hit, "is_converted"] = 0
         return o, i, s, len(hit) / max(total, 1)
 
@@ -208,19 +214,77 @@ def _inject_anomaly(
     ids = o.loc[m, "order_id"].to_numpy()
     share = len(ids) / max(total, 1)
     if metric == "gmv":  # orders disappear
-        gone = rng.choice(ids, int(len(ids) * rng.uniform(0.40, 0.80)), replace=False)
+        gone = rng.choice(ids, int(len(ids) * draw(0.40, 0.80)), replace=False)
         o, i, share = o[~o["order_id"].isin(gone)], i[~i["order_id"].isin(gone)], len(gone) / max(total, 1)
     elif metric == "aov":  # same orders, 30-60% cheaper
-        f = rng.uniform(0.40, 0.70)
+        f = 1.0 - strength if strength is not None else rng.uniform(0.40, 0.70)
         o.loc[o["order_id"].isin(ids), ["net_gmv", "gross_amount"]] *= f
         i.loc[i["order_id"].isin(ids), ["item_gmv", "item_cost"]] *= f
     elif metric == "margin":  # cost up by 12-28% of GMV
         hit = i["order_id"].isin(ids)
-        i.loc[hit, "item_cost"] += rng.uniform(0.12, 0.28) * i.loc[hit, "item_gmv"]
+        i.loc[hit, "item_cost"] += draw(0.12, 0.28) * i.loc[hit, "item_gmv"]
     elif metric == "refund_rate":  # 15-40% of orders refunded
-        back = rng.choice(ids, int(len(ids) * rng.uniform(0.15, 0.40)), replace=False)
+        back = rng.choice(ids, int(len(ids) * draw(0.15, 0.40)), replace=False)
         o.loc[o["order_id"].isin(back), "order_status"] = "refunded"
     return o, i, s, share
+
+
+def load_clean_weeks(db_path: Path = DB_PATH) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Orders, order items and sessions of weeks 1-9, which contain no planted problem."""
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        return (
+            con.execute("SELECT * FROM fact_orders WHERE week_num <= 9").fetchdf(),
+            con.execute("SELECT i.* FROM fact_order_items i JOIN fact_orders o USING (order_id) WHERE o.week_num <= 9").fetchdf(),
+            con.execute("SELECT * FROM fact_sessions WHERE week_num <= 9").fetchdf(),
+        )
+    finally:
+        con.close()
+
+
+def _two_weeks(clean: Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame], week_base: int) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    orders, items, sessions = clean
+    o = orders[orders["week_num"].isin([week_base, week_base + 1])]
+    return o, items[items["order_id"].isin(o["order_id"])], sessions[sessions["week_num"].isin([week_base, week_base + 1])]
+
+
+def _fill(mem: duckdb.DuckDBPyConnection, o: pd.DataFrame, i: pd.DataFrame, s: pd.DataFrame) -> None:
+    for name, frame in (("fact_orders", o), ("fact_order_items", i), ("fact_sessions", s)):
+        mem.register("_frame", frame)
+        mem.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM _frame")
+        mem.unregister("_frame")
+
+
+def try_anomaly(
+    clean: Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
+    metric: str,
+    region: str,
+    week: int,
+    cause: Dict[str, str],
+    strength: float,
+    seed: int = 0,
+) -> Dict[str, object]:
+    """One anomaly of the reader's choice in a clean week, attributed with and without the gate. strength 0 changes nothing."""
+    tables, share = _two_weeks(clean, week - 1), 0.0
+    if strength > 0:
+        *tables, share = _inject_anomaly(*tables, metric, region, week, cause, np.random.default_rng(seed), strength)
+    mem = duckdb.connect()
+    try:
+        _fill(mem, *tables)
+        gated, ungated = (
+            run_period_attribution(week, week - 1, region=region, metric_focus=metric, con=mem, use_significance_gate=gate)
+            for gate in (True, False)
+        )
+    finally:
+        mem.close()
+    return {
+        "share_of_orders": float(share),
+        "gated": [(c["dimension"], c["value"]) for c in gated["verified_root_causes"]],
+        "ungated": [(c["dimension"], c["value"]) for c in ungated["verified_root_causes"]],
+        "slices": [x for rows in gated["dimension_breakdowns"].values() for x in rows],
+        "kpis": gated["headline_kpis"],
+        "tests": gated["statistical_tests"],
+    }
 
 
 def run_engine_check_by_metric(
@@ -230,28 +294,13 @@ def run_engine_check_by_metric(
     metrics: Tuple[str, ...] = ("gmv", "aov", "margin", "refund_rate", "cvr"),
 ) -> Dict[str, object]:
     """run_period_attribution itself on clean and injected weeks 1-9, one metric at a time."""
-    con = duckdb.connect(str(db_path), read_only=True)
-    try:
-        O = con.execute("SELECT * FROM fact_orders WHERE week_num <= 9").fetchdf()
-        I = con.execute("SELECT i.* FROM fact_order_items i JOIN fact_orders o USING (order_id) WHERE o.week_num <= 9").fetchdf()
-        S = con.execute("SELECT * FROM fact_sessions WHERE week_num <= 9").fetchdf()
-    finally:
-        con.close()
+    clean = load_clean_weeks(db_path)
+    O, I, _ = clean
     regions = sorted(O["region"].unique())
     dims = ["category", "user_segment", "channel", "device"]
     values = {d: sorted((I if d == "category" else O)[d].unique()) for d in dims}
     parent = dict(I[["merchant_id", "category"]].drop_duplicates().to_numpy())
     mem = duckdb.connect()
-
-    def load(o: pd.DataFrame, i: pd.DataFrame, s: pd.DataFrame) -> None:
-        for name, frame in (("fact_orders", o), ("fact_order_items", i), ("fact_sessions", s)):
-            mem.register("_frame", frame)
-            mem.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM _frame")
-            mem.unregister("_frame")
-
-    def two_weeks(wb: int) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-        o = O[O["week_num"].isin([wb, wb + 1])]
-        return o, I[I["order_id"].isin(o["order_id"])], S[S["week_num"].isin([wb, wb + 1])]
 
     def named(metric: str, wb: int, region: str) -> List[Tuple[str, str]]:
         res = run_period_attribution(wb + 1, wb, region=region, metric_focus=metric, con=mem)
@@ -260,7 +309,7 @@ def run_engine_check_by_metric(
     out: Dict[str, Dict[str, object]] = {m: {"clean_weeks_flagged": 0} for m in metrics}
     n_clean = 0
     for wb in range(1, 9):
-        load(*two_weeks(wb))
+        _fill(mem, *_two_weeks(clean, wb))
         for reg in regions:
             n_clean += 1
             for m in metrics:
@@ -273,8 +322,8 @@ def run_engine_check_by_metric(
             wb, reg = int(rng.integers(1, 9)), str(rng.choice(regions))
             chosen = rng.choice(dims, size=int(rng.integers(1, 3)), replace=False)
             cause = {str(d): str(rng.choice(values[d])) for d in chosen}
-            o, i, s, share = _inject_anomaly(*two_weeks(wb), m, reg, wb + 1, cause, rng)
-            load(o, i, s)
+            o, i, s, share = _inject_anomaly(*_two_weeks(clean, wb), m, reg, wb + 1, cause, rng)
+            _fill(mem, o, i, s)
             pred = named(m, wb, reg)
             hits = sum(cause.get(d) == v for d, v in pred)
             # a merchant inside the damaged category really did drop, so it is neither a hit nor a miss
