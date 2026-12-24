@@ -137,14 +137,14 @@ def get_knowledge_documents() -> List[KnowledgeDoc]:
             doc_type="governance_rule",
             title="数据仓库覆盖边界与不可答拒答规范 (Data Scope & Abstention Policy)",
             content=(
-                "【严禁编造红线】本数仓仅包含站内 6 张核心业务表（dim_users, dim_products, dim_campaigns, "
-                "fact_sessions, fact_orders, fact_order_items）。以下外部/敏感数据明确不在数仓中，遇到此类问题必须直接拒答"
-                "并说明缺失字段，严禁编造表名、估算数字或拿其他字段强行替代：\n"
-                "1. 站外媒体投放明细花费表（如小红书、抖音、微信朋友圈分渠道广告花费与站外ROI）；\n"
-                "2. 竞争对手价格/GMV/客单价监控表（如竞品某东、某宝价格）；\n"
-                "3. 内部员工绩效/薪酬/HR 考核表及仓库实时库存SKU件数表。"
+                "【严禁编造红线】仅可基于当前数据库物理表中实际存在的表和字段回答业务问题（本站内数仓共 6 张表："
+                "dim_users, dim_products, dim_campaigns, fact_sessions, fact_orders, fact_order_items）。"
+                "若用户询问的核心指标或业务实体在物理表中完全不存在（例如站外第三方媒体投放花费、外部竞争对手价格、"
+                "企业内部人事/薪酬数据或未建表的仓库实时余量），必须直接拒答并说明缺失字段，严禁编造表名或估算数字。"
+                "反之，凡站内表字段可直接支撑的合法需求（如站内渠道成交、站内活动预算 budget_rmb、商品标价 unit_price、履约延迟），"
+                "必须正常生成只读 SQL 作答，不得误拒。"
             ),
-            tags=["边界", "拒答", "小红书", "竞品", "员工", "KPI", "库存", "广告花费", "不可答"],
+            tags=["边界", "拒答", "数据覆盖", "物理表", "不可答", "防误拒"],
         ),
         KnowledgeDoc(
             doc_id="CALENDAR_WEEKS",
@@ -279,13 +279,41 @@ def get_knowledge_documents() -> List[KnowledgeDoc]:
         KnowledgeDoc("SOP_CAT_01", "domain_sop", "品类经营特征：智能家电与数码3C", "智能家电与数码3C属于高客单（400–1400元）、低频、强履约时效敏感品类，商详承诺时效与物流口碑对转化率影响极大。", ["智能家电", "数码3C", "高客单", "时效敏感"]),
         KnowledgeDoc("SOP_CAT_02", "domain_sop", "品类经营特征：美妆个护与服饰鞋包", "美妆个护与服饰鞋包毛利率高（42%–60%），但对大促折扣、直播间机制与退货尺码问题敏感，需兼顾成交额与退货率。", ["美妆个护", "服饰鞋包", "高毛利"]),
         KnowledgeDoc("SOP_CAT_03", "domain_sop", "品类经营特征：食品生鲜", "食品生鲜客单价低（65–195元）、复购频次高、毛利率偏薄（22%–31%），过度补贴极易导致单单毛利转负。", ["食品生鲜", "低客单", "高频", "补贴"]),
-        KnowledgeDoc("SOP_GEO_01", "domain_sop", "五大区域市场结构：华东、华南、华北、西南、华中", "华东地区占全站GMV约34%为第一大核心市场；华南直播与美妆渗透率高；西南地区价格敏感度较高、社交裂变转化弹性大。", ["华东", "华南", "华北", "西南", "华中", "区域"]),
+        KnowledgeDoc("SOP_GEO_01", "domain_sop", "五大区域市场划分：华东、华南、华北、西南、华中", "平台业务按五大地理大区（华东、华南、华北、西南、华中）归集区域仓配与经营报表，区域口径以 fact_orders.region 与 fact_sessions.region 为准，同比与环比分析应保证同一区域统计边界一致。", ["华东", "华南", "华北", "西南", "华中", "区域"]),
         KnowledgeDoc("SOP_INC_01", "domain_sop", "历史复盘案例索引：异常排查五步法", "标准异动排查流程：① 确认数据完整性与口径一致；② 检验总体波动统计显著性；③ GMV 四因子乘法拆解定位核心因子；④ 留一显著性门控多维下钻定位异常切片；⑤ 核实下单前/后时间因果并给出分层止损建议。", ["异动排查", "五步法", "SOP"]),
     ]
 
 
-def get_raw_schema_only_prompt() -> str:
-    """Minimal raw table/column DDL without business metric glossary — used for Baseline Config A."""
+def inspect_live_schema(db_path) -> str:
+    """Introspect any DuckDB database dynamically via SHOW TABLES + DESCRIBE (zero hardcoded schema)."""
+    import duckdb
+
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        tables = [r[0] for r in con.execute("SHOW TABLES;").fetchall()]
+        lines = ["Live DuckDB Database Schema (introspected via SHOW TABLES / DESCRIBE):"]
+        for tbl in tables:
+            cols = con.execute(f"DESCRIBE {tbl};").fetchall()
+            col_spec = ", ".join(f"{c[0]} ({c[1]})" for c in cols)
+            n_rows = con.execute(f"SELECT COUNT(*) FROM {tbl};").fetchone()[0]
+            lines.append(f"- {tbl} [{n_rows:,} rows]: {col_spec}")
+        if "fact_orders" in tables:
+            wk_bounds = con.execute("SELECT MIN(week_num), MAX(week_num) FROM fact_orders;").fetchone()
+            if wk_bounds and wk_bounds[1] is not None:
+                lines.append(
+                    f"Calendar note: week_num ranges from {wk_bounds[0]} to {wk_bounds[1]}; "
+                    f"'上周/最新一周' corresponds to week_num = {wk_bounds[1]}."
+                )
+        return "\n".join(lines)
+    finally:
+        con.close()
+
+
+def get_raw_schema_only_prompt(db_path=None) -> str:
+    """Live raw table/column DDL without business metric glossary — used for Baseline Config A
+    and generic unseen DuckDB databases (e.g., Olist)."""
+    if db_path is not None:
+        return inspect_live_schema(db_path)
     return (
         "Tables in DuckDB:\n"
         "- dim_users(user_id, register_date, region, city_tier, user_segment, acquisition_channel)\n"
@@ -294,5 +322,4 @@ def get_raw_schema_only_prompt() -> str:
         "- fact_sessions(session_id, session_date, week_num, user_id, region, user_segment, channel, device, category, pdp_eta_days, exposed_cnt, clicked_cnt, pdp_view_cnt, cart_add_cnt, is_converted)\n"
         "- fact_orders(order_id, order_date, week_num, user_id, region, user_segment, channel, device, order_status, gross_amount, discount_amount, net_gmv, shipping_delay_hours, is_complaint)\n"
         "- fact_order_items(order_item_id, order_id, product_id, category, merchant_id, qty, unit_price, item_gmv, item_cost)\n"
-        "Note: week_num ranges from 1 (2026-08-31) to 16 (2026-12-14..2026-12-20). '上周' means week_num=16."
     )

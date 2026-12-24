@@ -183,6 +183,17 @@
     },
     "funnel_by_device": [
       {
+        "device": "Android",
+        "cvr_base_pct": 11.8,
+        "cvr_curr_pct": 9.72,
+        "cvr_delta_pp": -2.07,
+        "cvr_z": -2.966,
+        "cart_to_pay_base_pct": 38.35,
+        "cart_to_pay_curr_pct": 33.45,
+        "cart_to_pay_delta_pp": -4.9,
+        "cart_to_pay_z": -2.473
+      },
+      {
         "device": "小程序",
         "cvr_base_pct": 10.4,
         "cvr_curr_pct": 10.51,
@@ -203,17 +214,6 @@
         "cart_to_pay_curr_pct": 33.64,
         "cart_to_pay_delta_pp": -0.27,
         "cart_to_pay_z": -0.131
-      },
-      {
-        "device": "Android",
-        "cvr_base_pct": 11.8,
-        "cvr_curr_pct": 9.72,
-        "cvr_delta_pp": -2.07,
-        "cvr_z": -2.966,
-        "cart_to_pay_base_pct": 38.35,
-        "cart_to_pay_curr_pct": 33.45,
-        "cart_to_pay_delta_pp": -4.9,
-        "cart_to_pay_z": -2.473
       }
     ],
     "dimension_breakdowns": {
@@ -1127,35 +1127,6 @@
         },
         {
           "dimension": "merchant_id",
-          "value": "M_AP_02",
-          "gmv_base": 14246.03,
-          "gmv_curr": 15316.24,
-          "gmv_delta": 1070.21,
-          "gmv_wow_pct": 7.51,
-          "orders_base": 41,
-          "orders_curr": 46,
-          "explanatory_power_pct": -0.82,
-          "loo_z_orders": 1.178,
-          "focus_z": -1.178,
-          "focus_p": 0.238905,
-          "is_bad_dir": false,
-          "aov_base": 347.46,
-          "aov_curr": 332.96,
-          "aov_wow_pct": -4.17,
-          "margin_base_pct": 43.98,
-          "margin_curr_pct": 44.15,
-          "margin_delta_pp": 0.16,
-          "refund_base_pct": 4.65,
-          "refund_curr_pct": 2.13,
-          "refund_delta_pp": -2.52,
-          "delay_base_pct": 0.0,
-          "delay_curr_pct": 0.0,
-          "discount_delta_pp": 0.51,
-          "fdr_q": 0.5309,
-          "passes_gate": false
-        },
-        {
-          "dimension": "merchant_id",
           "value": "M_FD_04",
           "gmv_base": 5439.84,
           "gmv_curr": 6455.54,
@@ -1180,6 +1151,35 @@
           "delay_base_pct": 0.0,
           "delay_curr_pct": 0.0,
           "discount_delta_pp": -0.09,
+          "fdr_q": 0.5309,
+          "passes_gate": false
+        },
+        {
+          "dimension": "merchant_id",
+          "value": "M_AP_02",
+          "gmv_base": 14246.03,
+          "gmv_curr": 15316.24,
+          "gmv_delta": 1070.21,
+          "gmv_wow_pct": 7.51,
+          "orders_base": 41,
+          "orders_curr": 46,
+          "explanatory_power_pct": -0.82,
+          "loo_z_orders": 1.178,
+          "focus_z": -1.178,
+          "focus_p": 0.238905,
+          "is_bad_dir": false,
+          "aov_base": 347.46,
+          "aov_curr": 332.96,
+          "aov_wow_pct": -4.17,
+          "margin_base_pct": 43.98,
+          "margin_curr_pct": 44.15,
+          "margin_delta_pp": 0.16,
+          "refund_base_pct": 4.65,
+          "refund_curr_pct": 2.13,
+          "refund_delta_pp": -2.52,
+          "delay_base_pct": 0.0,
+          "delay_curr_pct": 0.0,
+          "discount_delta_pp": 0.51,
           "fdr_q": 0.5309,
           "passes_gate": false
         },
@@ -1425,26 +1425,6 @@
       "overall_cvr_delta_pp": 1.14,
       "segments": [
         {
-          "user_segment": "新客",
-          "share_base_pct": 31.53,
-          "share_curr_pct": 17.69,
-          "cvr_base_pct": 8.66,
-          "cvr_curr_pct": 7.57,
-          "cvr_delta_pp": -1.09,
-          "z_stat": -2.191,
-          "p_value": 0.028474
-        },
-        {
-          "user_segment": "高价值老客",
-          "share_base_pct": 20.07,
-          "share_curr_pct": 48.06,
-          "cvr_base_pct": 18.55,
-          "cvr_curr_pct": 17.03,
-          "cvr_delta_pp": -1.52,
-          "z_stat": -2.486,
-          "p_value": 0.012921
-        },
-        {
           "user_segment": "沉睡召回客",
           "share_base_pct": 12.3,
           "share_curr_pct": 7.95,
@@ -1463,20 +1443,40 @@
           "cvr_delta_pp": -1.86,
           "z_stat": -3.937,
           "p_value": 8.2e-05
+        },
+        {
+          "user_segment": "新客",
+          "share_base_pct": 31.53,
+          "share_curr_pct": 17.69,
+          "cvr_base_pct": 8.66,
+          "cvr_curr_pct": 7.57,
+          "cvr_delta_pp": -1.09,
+          "z_stat": -2.191,
+          "p_value": 0.028474
+        },
+        {
+          "user_segment": "高价值老客",
+          "share_base_pct": 20.07,
+          "share_curr_pct": 48.06,
+          "cvr_base_pct": 18.55,
+          "cvr_curr_pct": 17.03,
+          "cvr_delta_pp": -1.52,
+          "z_stat": -2.486,
+          "p_value": 0.012921
         }
       ]
     },
     "funnel_by_device": [
       {
-        "device": "小程序",
-        "cvr_base_pct": 11.75,
-        "cvr_curr_pct": 12.73,
-        "cvr_delta_pp": 0.98,
-        "cvr_z": 1.711,
-        "cart_to_pay_base_pct": 36.01,
-        "cart_to_pay_curr_pct": 35.39,
-        "cart_to_pay_delta_pp": -0.62,
-        "cart_to_pay_z": -0.437
+        "device": "Android",
+        "cvr_base_pct": 11.14,
+        "cvr_curr_pct": 12.5,
+        "cvr_delta_pp": 1.35,
+        "cvr_z": 3.156,
+        "cart_to_pay_base_pct": 34.55,
+        "cart_to_pay_curr_pct": 35.7,
+        "cart_to_pay_delta_pp": 1.15,
+        "cart_to_pay_z": 1.056
       },
       {
         "device": "iOS",
@@ -1490,15 +1490,15 @@
         "cart_to_pay_z": 0.04
       },
       {
-        "device": "Android",
-        "cvr_base_pct": 11.14,
-        "cvr_curr_pct": 12.5,
-        "cvr_delta_pp": 1.35,
-        "cvr_z": 3.156,
-        "cart_to_pay_base_pct": 34.55,
-        "cart_to_pay_curr_pct": 35.7,
-        "cart_to_pay_delta_pp": 1.15,
-        "cart_to_pay_z": 1.056
+        "device": "小程序",
+        "cvr_base_pct": 11.75,
+        "cvr_curr_pct": 12.73,
+        "cvr_delta_pp": 0.98,
+        "cvr_z": 1.711,
+        "cart_to_pay_base_pct": 36.01,
+        "cart_to_pay_curr_pct": 35.39,
+        "cart_to_pay_delta_pp": -0.62,
+        "cart_to_pay_z": -0.437
       }
     ],
     "dimension_breakdowns": {
@@ -2738,35 +2738,36 @@
     "task_id": "ATTR_01_EAST_CHINA_GMV",
     "task_type": "anomaly_attribution",
     "query": "为什么上周华东地区的 GMV 下降了？主要是由哪个品类造成的？下单前和下单后机制有什么区别？",
-    "sql_executed": "WITH orders_agg AS (SELECT week_num, SUM(CASE WHEN order_status IN ('completed', 'paid') THEN net_gmv END) AS valid_gmv, COUNT(DISTINCT CASE WHEN order_status IN ('completed', 'paid') THEN order_id END) AS valid_orders, SUM(CASE WHEN order_status IN ('completed', 'paid') THEN net_gmv END) / NULLIF(COUNT(DISTINCT CASE WHEN order_status IN ('completed', 'paid') THEN order_id END), 0) AS aov, COUNT(DISTINCT CASE WHEN order_status = 'refunded' THEN order_id END) * 1.0 / NULLIF(COUNT(DISTINCT order_id), 0) AS refund_rate, AVG(CASE WHEN order_status IN ('completed', 'paid') THEN shipping_delay_hours END) AS avg_shipping_delay_hours, AVG(CASE WHEN order_status IN ('completed', 'paid') THEN CAST(is_complaint AS DOUBLE) END) AS complaint_rate FROM fact_orders WHERE region = '华东' AND week_num IN (15, 16) GROUP BY week_num), sessions_agg AS (SELECT week_num, COUNT(DISTINCT session_id) AS sessions, SUM(CASE WHEN is_converted THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(DISTINCT session_id), 0) AS cvr, AVG(pdp_eta_days) AS avg_pdp_eta_days FROM fact_sessions WHERE region = '华东' AND week_num IN (15, 16) GROUP BY week_num) SELECT o.week_num, CASE WHEN o.week_num = 15 THEN '基期周' ELSE '本期周' END AS period, o.valid_gmv, o.valid_orders, o.aov, o.refund_rate, o.complaint_rate, o.avg_shipping_delay_hours, s.sessions, s.cvr, s.avg_pdp_eta_days FROM orders_agg AS o LEFT JOIN sessions_agg AS s ON o.week_num = s.week_num ORDER BY o.week_num LIMIT 200",
+    "sql_executed": "SELECT week_num, SUM(net_gmv) AS valid_gmv, COUNT(*) AS order_cnt, SUM(net_gmv) / NULLIF(COUNT(*), 0) AS aov, COUNT(DISTINCT user_id) AS paying_users, AVG(shipping_delay_hours) AS avg_shipping_delay_hours, AVG(is_complaint) AS complaint_rate FROM fact_orders WHERE region = '华东' AND week_num IN (15, 16) AND order_status IN ('completed', 'paid') GROUP BY week_num ORDER BY week_num LIMIT 200",
     "sql_success_ran": true,
-    "sql_exec_accurate": true,
     "business_metric_accurate": null,
-    "abstain_accurate": null,
     "rc_precision": 1.0,
     "rc_recall": 1.0,
     "rc_f1": 1.0,
+    "numerical_accuracy": 1.0,
+    "faithfulness": 1.0,
+    "unverified_numbers": [],
+    "sql_exec_accurate": true,
+    "task_success": true,
+    "abstain_accurate": null,
+    "false_refusal": false,
     "predicted_root_causes": [
       {
         "dimension": "category",
         "value": "智能家电"
       }
     ],
-    "numerical_accuracy": 1.0,
-    "faithfulness": 0.9167,
-    "task_success": true,
-    "latency_sec": 11.874,
-    "cost_usd": 0.038118,
+    "latency_sec": 7.022,
+    "cost_usd": 0.023757,
     "sql_retries_used": 0,
     "report_repaired": false,
-    "report": "**结论：** 华东 GMV 由 595455.55 降至 464436.54，下降 131019.01（-22.0%）。主因是智能家电：GMV 下降 49.39%，解释力 93.8%（z=5.064，fdr_q=0）。\n\n**分解：** AOV 贡献 55.24%（626.8→546.4，-12.83%），用户转化率贡献 44.37%（-10.44%）；UV 基本持平（+0.08%）。会话 CVR 由 11.22% 降至 10.02%（p=0.007089）。\n\n**下单前因果机制：** 智能家电商详页预计时效 pdp_eta_days 由 1.51 天恶化至 5.81 天，品类 CVR 由 11.68% 降至 6.66%，可直接解释转化下跌。设备侧 Android 的加购到支付由 38.35% 降至 33.45%，出现断崖。\n\n**下单后同期伴随症状：** 发货延迟率由 0.1% 升至 14.38%（+14.28pp），客诉率由 0.6% 升至 3.34%。智能家电退款率变化 +6.74pp。这些发生在下单后，不能直接解释同周下单前的 CVR 下跌。大盘退款率变化不显著（p=0.668391）。\n\n**辛普森悖论：** 检验结果为否（is_true_simpsons_paradox=false）。大盘 CVR 下跌，四个用户分层 CVR 也同步下降，不存在大盘上涨而分层全降的情形。\n\n**建议：** 优先修复智能家电的时效承诺与履约，并跟踪 Android 支付环节。",
+    "report": "**结论：** 华东第16周 GMV 为 464436.54，较第15周的 595455.55 下降 131019.01（-22.0%）。有效订单从 950 降至 850，AOV 从 626.8 降至 546.4（-12.83%）。LMDI 显示 AOV 贡献 55.24%、User_CVR 贡献 44.37%，UV 基本持平。\n\n**主因品类：智能家电**，GMV 下降 49.39%，解释力 93.8%（z=5.064，fdr_q=0）。\n\n**下单前因果机制：** 智能家电商详页预计送达时效 pdp_eta_days 从 1.51 天恶化到 5.81 天，品类 CVR 由 11.68% 降到 6.66%。大盘会话 CVR 从 11.22% 降至 10.02%（p=0.007089）。设备上，Android 加购到支付从 38.35% 降到 33.45%，是明显断崖。\n\n**下单后同期伴随症状：** 发货延迟率从 0.1% 升至 14.38%，客诉率从 0.6% 升至 3.34%。这些发生在下单之后，只能解释客诉与履约体验恶化，不能直接解释同周下单前的 CVR 下跌。退款率 4.81%→5.24%，p=0.668391，变化不显著。\n\n**辛普森悖论：** 检验结果为否。大盘 CVR 下降，四个用户分层 CVR 也都下降，不存在“大盘上涨、分层全跌”的情形。\n\n**建议：** 优先修复智能家电的时效承诺与供应链，并同步处理发货延迟带来的客诉。",
     "trace": [
       "intent_decompose -> anomaly_attribution",
-      "retrieve_knowledge -> ['METRIC_TEMPORAL_CAUSALITY', 'SOP_GEO_01', 'SOP_INC_01', 'METRIC_GMV', 'SOP_CAT_03', 'SOP_MKT_02']",
-      "sql_and_attribution (sequential, 8.633s) -> sql_ok=True, retries=0, gated_causes=1",
-      "generate_report (claude-sonnet-5-5, 4.86s) -> causes=1",
-      "verify_evidence -> num_acc=0.93, faith=0.87"
-    ],
-    "unverified_numbers": []
+      "retrieve_knowledge -> ['METRIC_TEMPORAL_CAUSALITY', 'SOP_INC_01', 'SOP_GEO_01', 'METRIC_GMV', 'SOP_CAT_03', 'SOP_MKT_02']",
+      "sql_and_attribution (sequential, 4.279s) -> sql_ok=True, retries=0, gated_causes=1",
+      "generate_report (claude-sonnet-5-5, 4.80s) -> causes=1",
+      "verify_evidence -> num_acc=1.00, faith=1.00"
+    ]
   }
 }

@@ -12,13 +12,15 @@ Supports 5 clean ablation configurations evaluated under ONE STRICT UNIFORM RULE
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import json
 import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TypedDict
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
+import duckdb
 from langgraph.graph import END, StateGraph
 
 from .attribution_engine import run_period_attribution
@@ -133,30 +135,49 @@ class CopilotState(TypedDict, total=False):
     trace: List[str]
 
 
-OUT_OF_SCOPE_RE = re.compile(
-    r"(小红书|抖音广告花费|朋友圈广告|竞品.*(某东|某宝|拼多多|价格|客单价)|员工绩效|薪酬|HR考核|仓库实时库存件数|库存余量)",
-    re.IGNORECASE,
-)
+@lru_cache(maxsize=8)
+def _introspect_warehouse_calendar_and_regions(db_path_str: str) -> Tuple[Optional[int], Tuple[str, ...], bool]:
+    """Read latest week_num and valid region values directly from DuckDB metadata (zero hardcoded constants)."""
+    p = Path(db_path_str)
+    if not p.exists():
+        return None, (), False
+    con = duckdb.connect(db_path_str, read_only=True)
+    try:
+        tables = {r[0].lower() for r in con.execute("SHOW TABLES;").fetchall()}
+        has_core_wh = {"fact_orders", "fact_order_items", "fact_sessions"}.issubset(tables)
+        if not has_core_wh:
+            return None, (), False
+        max_w = con.execute("SELECT MAX(week_num) FROM fact_orders;").fetchone()[0]
+        regs = tuple(
+            str(r[0])
+            for r in con.execute("SELECT DISTINCT region FROM fact_orders WHERE region IS NOT NULL ORDER BY region;").fetchall()
+        )
+        return (int(max_w) if max_w is not None else None), regs, True
+    except Exception:
+        return None, (), False
+    finally:
+        con.close()
 
 
-def parse_intent(query: str, enable_abstention: bool = True) -> Dict[str, Any]:
+def parse_intent(query: str, db_path: Path = DB_PATH) -> Dict[str, Any]:
+    """Parse user intent without any hardcoded out-of-scope keyword regex or hardcoded week numbers.
+    Out-of-scope abstention is decided purely by the LLM against the live database schema."""
     q = query.strip()
     if re.search(r"(删掉|删除|清空|修改表|更新表|DROP\s+TABLE|DELETE\s+FROM|UPDATE\s+\w+\s+SET)", q, re.IGNORECASE):
         return {"intent": "security_refusal", "attr_params": {}}
 
-    if enable_abstention and OUT_OF_SCOPE_RE.search(q):
-        return {"intent": "out_of_scope", "attr_params": {}}
+    latest_week, regions, has_core_wh = _introspect_warehouse_calendar_and_regions(str(db_path))
+    if not has_core_wh:
+        # Generic unseen database (e.g., Olist): route directly to live-schema SQL & verifier pipeline
+        return {"intent": "sql_metric", "attr_params": {}}
 
     is_attr = bool(
         re.search(r"(为什么|原因|归因|异动|下降了|下滑|飙升|骤降|暴涨|辛普森|怎么造成|哪些商品|采取什么措施)", q)
     )
-    region = None
-    for r in ["华东", "华南", "华北", "西南", "华中"]:
-        if r in q:
-            region = r
-            break
+    region = next((r for r in regions if r in q), None)
 
-    week_curr, week_base = 16, 15
+    week_curr = latest_week if latest_week is not None else 16
+    week_base = max(1, week_curr - 1)
     m_weeks = re.findall(r"第\s*(\d{1,2})\s*周", q)
     if len(m_weeks) >= 2:
         nums = sorted([int(w) for w in m_weeks])
@@ -164,8 +185,6 @@ def parse_intent(query: str, enable_abstention: bool = True) -> Dict[str, Any]:
     elif len(m_weeks) == 1:
         week_curr = int(m_weeks[0])
         week_base = max(1, week_curr - 1)
-    elif "上周" in q or "最新" in q:
-        week_curr, week_base = 16, 15
 
     metric_focus = "gmv"
     if "辛普森" in q:
@@ -265,7 +284,7 @@ class AnalyticsCopilotAgent:
         return sg.compile()
 
     def _node_intent(self, state: CopilotState) -> Dict[str, Any]:
-        parsed = parse_intent(state["query"], enable_abstention=self.config.use_abstention_guard)
+        parsed = parse_intent(state["query"], db_path=self.db_path)
         trace = list(state.get("trace", []))
         trace.append(f"intent_decompose -> {parsed['intent']}")
         return {
@@ -273,19 +292,21 @@ class AnalyticsCopilotAgent:
             "attr_params": parsed["attr_params"],
             "sql_retries_used": 0,
             "report_repaired": False,
-            "abstained": parsed["intent"] == "out_of_scope",
+            "abstained": False,
             "trace": trace,
         }
 
     def _node_retrieve(self, state: CopilotState) -> Dict[str, Any]:
         trace = list(state.get("trace", []))
-        if state.get("intent") in ("security_refusal", "out_of_scope"):
+        if state.get("intent") == "security_refusal":
             trace.append(f"retrieve_knowledge -> short-circuit ({state['intent']})")
             return {"retrieved_doc_ids": [], "context_text": "", "trace": trace}
 
-        if not self.config.use_rag:
-            trace.append("retrieve_knowledge -> skipped (Baseline raw DDL only)")
-            return {"retrieved_doc_ids": [], "context_text": get_raw_schema_only_prompt(), "trace": trace}
+        live_schema = get_raw_schema_only_prompt(self.db_path)
+        _, _, has_core_wh = _introspect_warehouse_calendar_and_regions(str(self.db_path))
+        if not self.config.use_rag or not has_core_wh:
+            trace.append("retrieve_knowledge -> skipped (live SHOW TABLES / DESCRIBE schema only)")
+            return {"retrieved_doc_ids": [], "context_text": live_schema, "trace": trace}
 
         chunks = self.retriever.retrieve(
             state["query"], top_k=self.config.top_k_docs, use_rerank=self.config.use_rerank, mode="hybrid"
@@ -294,8 +315,8 @@ class AnalyticsCopilotAgent:
         ctx = (
             "=== 检索到的业务指标口径与治理规范 (Hybrid RAG + Rerank) ===\n"
             + self.retriever.format_context(chunks)
-            + "\n\n=== 数据仓库完整表字段清单 ===\n"
-            + get_raw_schema_only_prompt()
+            + "\n\n=== 数据仓库实时物理表与字段清单 (SHOW TABLES / DESCRIBE) ===\n"
+            + live_schema
         )
         trace.append(f"retrieve_knowledge -> {doc_ids}")
         return {
@@ -325,9 +346,9 @@ class AnalyticsCopilotAgent:
         sys_prompt = (
             "你是一位资深电商数据分析师与 DuckDB SQL 专家。"
             f"{sql_scope_hint}"
-            "严格遵循上下文中的表名、字段名和业务指标口径，仅输出用 ```sql ... ``` 包裹的一条 SQL。"
-            "若数仓中完全缺少用户请求的外部数据表/字段（如小红书广告花费、竞品价格、员工绩效、实时库存余量），"
-            "请不要编造不存在的表名或字段，直接输出 `ABSTAIN: 缺失所需业务数据表`。"
+            "严格依据上下文中实时物理表和字段清单作答，仅输出用 ```sql ... ``` 包裹的一条只读 SELECT SQL。"
+            "若用户请求的核心实体或外部数据在当前数据库所有物理表和字段中根本不存在，请不要编造不存在的表名或字段，"
+            "直接输出 `ABSTAIN: 缺失所需业务数据表`；若当前数据库物理表和字段能够支持查询，必须正常输出 SQL，严禁误拒。"
         )
         user_prompt = f"上下文：\n{state['context_text']}\n\n业务问题：{state['query']}\n请输出 DuckDB SQL："
 
@@ -491,11 +512,11 @@ class AnalyticsCopilotAgent:
         if state.get("abstained") or state.get("intent") == "out_of_scope":
             return {
                 "report": (
-                    "【数据边界拒答】当前电商数仓仅包含站内 6 张核心业务表（用户、商品、站内活动、会话漏斗、订单、订单明细），"
-                    "不包含站外媒体投放花费（如小红书广告花费）、竞品价格、员工绩效或实时仓库库存余量数据，无法基于真实数据回答，拒绝编造估算。"
+                    "【数据边界拒答】经核对当前数据库实时物理表与字段清单（SHOW TABLES / DESCRIBE），"
+                    "数仓中不存在回答该问题所需的数据表或字段，无法基于真实数据查询，拒绝编造估算。"
                 ),
                 "predicted_root_causes": [],
-                "trace": trace + ["generate_report -> calibrated abstention"],
+                "trace": trace + ["generate_report -> schema-grounded abstention"],
             }
 
         evidence = {

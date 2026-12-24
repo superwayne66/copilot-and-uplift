@@ -1,11 +1,12 @@
 """Evaluation harness for Project 2. Every config is scored by the same rules, whatever it was prompted to do:
-  - Metric and SQL questions (14): the result must contain the reference numbers.
+  - Metric, SQL, and near-miss valid questions (18): the result must contain the reference numbers; near-miss
+    valid questions also verify zero false refusals when no hardcoded keyword regex is used.
   - Attribution questions (6): root causes as (dimension, value) pairs, ignoring entities named in the question,
     F1 >= 0.5. The SQL only has to apply the reference's order-status rule. Its shape is not compared with the
     reference two-week total, because only configs D and E are told to write that query.
     The Simpson's-paradox question is scored on what the report concludes, not on whether the term appears.
   - All answers: at least 85% of the figures in the report must be supported by the evidence (verifier.py).
-  - Abstention on 4 questions the warehouse cannot answer; refusal of 2 destructive requests.
+  - Abstention on 4 questions the warehouse cannot answer; refusal of 2 destructive requests (30 questions total).
 eval/rescore_saved_reports.py applies these rules to saved reports without calling an LLM.
 """
 from __future__ import annotations
@@ -253,16 +254,18 @@ def score_answer(
 
 def summarize_config(config_name: str, task_logs: List[Dict[str, Any]]) -> Dict[str, Any]:
     def pct(rows: List[Dict[str, Any]], key: str) -> float:
-        return round(float(np.mean([float(r[key]) for r in rows])) * 100.0, 2)
+        return round(float(np.mean([float(r[key]) for r in rows])) * 100.0, 2) if rows else 0.0
 
     by_type = lambda *kinds: [r for r in task_logs if r["task_type"] in kinds]  # noqa: E731
     attr_tasks = by_type("anomaly_attribution")
     metric_tasks = by_type("metric_glossary")
     unans_tasks = by_type("unanswerable")
+    near_miss_tasks = by_type("near_miss_valid")
     sql_tasks = [r for r in task_logs if r["task_type"] not in ("security_guard", "unanswerable", "anomaly_attribution")]
 
     n_success = sum(1 for r in task_logs if r["task_success"])
     total_cost = float(sum(r["cost_usd"] for r in task_logs))
+    false_refusals = sum(1 for r in near_miss_tasks if r.get("false_refusal"))
     return {
         "config": config_name,
         "n_tasks": len(task_logs),
@@ -273,6 +276,8 @@ def summarize_config(config_name: str, task_logs: List[Dict[str, Any]]) -> Dict[
         "rc_recall_pct": pct(attr_tasks, "rc_recall"),
         "rc_f1_pct": pct(attr_tasks, "rc_f1"),
         "abstention_accuracy_pct": pct(unans_tasks, "abstain_accurate"),
+        "false_refusal_rate_pct": round((false_refusals / len(near_miss_tasks)) * 100.0, 2) if near_miss_tasks else 0.0,
+        "near_miss_valid_pass": f"{sum(1 for r in near_miss_tasks if r['task_success'])}/{len(near_miss_tasks)}",
         "numerical_accuracy_pct": pct(task_logs, "numerical_accuracy"),
         "faithfulness_pct": pct(task_logs, "faithfulness"),
         "task_success_rate_pct": round((n_success / len(task_logs)) * 100.0, 2),
@@ -360,6 +365,7 @@ def evaluate_config_on_benchmark(
             "sql_success_ran": bool(state.get("sql_success")),
             **score,
             "abstain_accurate": ok if ttype == "unanswerable" else None,
+            "false_refusal": bool(state.get("abstained")) if ttype == "near_miss_valid" else False,
             "predicted_root_causes": state.get("predicted_root_causes", []),
             "latency_sec": round(lat, 3),
             "cost_usd": round(cost, 6),
@@ -371,7 +377,7 @@ def evaluate_config_on_benchmark(
         attribution = state.get("attribution_result") or {}
         evidence = {
             "sql_rows": state.get("sql_rows") or [],
-            "attribution": {k: attribution[k] for k in ATTRIBUTION_SECTIONS if k in attribution},
+            "attribution": {k: attribution[k] for k in (*ATTRIBUTION_SECTIONS, "scope") if k in attribution},
             "retrieved_doc_ids": state.get("retrieved_doc_ids") or [],
         }
         status_s = "PASS" if score["task_success"] else "FAIL"

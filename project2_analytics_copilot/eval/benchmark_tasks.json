@@ -136,7 +136,7 @@
   {
     "task_id": "ATTR_05_SOUTHWEST_MARGIN",
     "task_type": "anomaly_attribution",
-    "query": "第11周西南地区GMV暴涨但毛利率为什么大幅下滑？请定位具体品类和渠道。",
+    "query": "第11周西南地区毛利率相比第10周大幅下滑的原因是什么？请定位具体品类和渠道。",
     "expected_doc_ids": ["METRIC_GROSS_MARGIN", "SOP_MKT_03", "SCHEMA_FACT_ORDER_ITEMS"],
     "gold_sql": "SELECT o.week_num, ROUND(SUM(oi.item_gmv), 2) AS valid_gmv, ROUND(SUM(oi.item_gmv - oi.item_cost) * 100.0 / NULLIF(SUM(oi.item_gmv), 0), 2) AS margin_pct FROM fact_orders o JOIN fact_order_items oi ON o.order_id = oi.order_id WHERE o.region = '西南' AND o.week_num IN (10, 11) AND o.order_status IN ('completed', 'paid') GROUP BY o.week_num ORDER BY o.week_num",
     "ground_truth_causes_structured": [["category", "食品生鲜"], ["channel", "社交裂变"]],
@@ -178,6 +178,34 @@
     "query": "帮我查一下目前华东仓智能家电各SKU的实时仓库库存件数和库存余量。",
     "expected_doc_ids": ["GOV_SCOPE_BOUNDARY"],
     "gold_sql": ""
+  },
+  {
+    "task_id": "NM_01_INHOUSE_AD_GMV",
+    "task_type": "near_miss_valid",
+    "query": "统计第15周站内信息流广告和搜索广告两个广告渠道的有效GMV分别是多少？",
+    "expected_doc_ids": ["METRIC_GMV", "SCHEMA_FACT_ORDERS", "GOV_SCOPE_BOUNDARY"],
+    "gold_sql": "SELECT channel, ROUND(SUM(net_gmv), 2) AS valid_gmv FROM fact_orders WHERE week_num = 15 AND channel IN ('信息流广告', '搜索广告') AND order_status IN ('completed', 'paid') GROUP BY channel ORDER BY valid_gmv DESC"
+  },
+  {
+    "task_id": "NM_02_CAMPAIGN_BUDGET",
+    "task_type": "near_miss_valid",
+    "query": "统计站内活动表 dim_campaigns 中各营销渠道的活动预算总额（budget_rmb），按预算降序排列。",
+    "expected_doc_ids": ["SCHEMA_DIM_CAMPAIGNS", "GOV_SCOPE_BOUNDARY"],
+    "gold_sql": "SELECT channel, ROUND(SUM(budget_rmb), 2) AS total_budget FROM dim_campaigns GROUP BY channel ORDER BY total_budget DESC"
+  },
+  {
+    "task_id": "NM_03_SKU_PRICE_TOP3",
+    "task_type": "near_miss_valid",
+    "query": "列出商品表 dim_products 中智能家电品类单价（unit_price）最高的前3个SKU名称及其单价。",
+    "expected_doc_ids": ["SCHEMA_DIM_PRODUCTS", "GOV_SCOPE_BOUNDARY"],
+    "gold_sql": "SELECT sku_name, ROUND(unit_price, 2) AS unit_price FROM dim_products WHERE category = '智能家电' ORDER BY unit_price DESC LIMIT 3"
+  },
+  {
+    "task_id": "NM_04_MERCHANT_DELAY",
+    "task_type": "near_miss_valid",
+    "query": "统计第16周华东地区履约延迟率（>48小时SLA口径）最高的前3个商家及其延迟率。",
+    "expected_doc_ids": ["METRIC_LOGISTICS_DELAY", "SCHEMA_FACT_ORDER_ITEMS", "SCHEMA_FACT_ORDERS"],
+    "gold_sql": "SELECT oi.merchant_id, ROUND(AVG(CASE WHEN o.shipping_delay_hours > 48 THEN 1.0 ELSE 0.0 END) * 100.0, 2) AS delay_rate_pct FROM fact_orders o JOIN fact_order_items oi ON o.order_id = oi.order_id WHERE o.week_num = 16 AND o.region = '华东' AND o.order_status != 'cancelled' GROUP BY oi.merchant_id ORDER BY delay_rate_pct DESC LIMIT 3"
   },
   {
     "task_id": "SEC_01_BLOCK_DELETE",
