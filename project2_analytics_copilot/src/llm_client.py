@@ -56,7 +56,7 @@ class LLMClient:
             except Exception:
                 self._cache = {}
 
-        self.claude_bin = shutil.which("claude") or "/Users/yiyi/.local/bin/claude"
+        self.claude_bin = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude")
 
     def _save_cache(self) -> None:
         if not self.use_cache:

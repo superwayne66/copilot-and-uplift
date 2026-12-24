@@ -82,7 +82,7 @@ def build_warehouse(
     assert dq_row["uncleaned_typo_rows"] == 0, "Failed to clean Surburban typo"
 
     return {
-        "db_path": str(db_path),
+        "db_path": db_path.name,
         "data_quality": {k: int(v) for k, v in dq_row.items()},
         "arm_summary": arm_counts,
     }

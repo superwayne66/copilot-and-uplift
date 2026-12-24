@@ -1,64 +1,101 @@
-# Project 2: Trustworthy Attribution Agent & Blind Evaluation Framework (DataMind Copilot)
+# Project 2: an analytics agent whose answers can be checked (DataMind Copilot)
 
-## Overview
-Most LLM analytics agents fail quietly in production due to four systemic trust gaps: **(1) silent false alarms on normal noise weeks**, **(2) rubber-stamp numerical verifiers that accept fabricated numbers**, **(3) conflating post-order symptoms with pre-order causes**, and **(4) leaky or uneven evaluation harnesses**.
+Ask "why did GMV in East China fall last week?" and a language model will always name a cause and always quote numbers. This project builds the agent, and then measures how often the cause is real and whether the numbers are.
 
-This repository builds a **LangGraph + DuckDB Analytics Copilot** alongside a **zero-loophole, adversarial evaluation suite** that audits every layer of the stack:
+**The data is simulated.** `src/warehouse_builder.py` generates a 16-week shop: 433,582 sessions, 49,184 orders, 18,000 users, 100 products, 20 merchants. Weeks 1–9 are clean, weeks 10–16 contain six planted problems. Planting the problems is what makes scoring possible: the true cause is known. It also means the results describe this simulator, not a real company.
 
-1. **Blind 240-Anomaly + 40-Null-Week Attribution Audit** (`src/blind_eval.py`):
-   - Evaluates the attribution engine on **240 randomly injected anomalies** (random week, region, 1–2 hidden dimensions, 40%–80% shock) and **40 completely clean null weeks** (zero injected anomalies across Weeks 1–9).
-   - Replacing ungated Top-1 ranking with **Leave-One-Out Relative Change Z-Test (`|Z| >= 3.0`) + BH-FDR (`q < 0.05`) + Conditional Residualized De-Confounding**:
-     - Root-Cause **Precision**: **`26.9%` → `96.7%`**
-     - Clean Null-Week **False Positive Rate**: **`40/40 (100%)` → `0/40 (0.0%)`**
-     - Major-Shock Recall (`>8%` order loss): **`84.2%`** (deliberately suppressing `<3%` sub-noise micro-fluctuations; overall F1 **`39.2%` → `49.1%`**)
-2. **400-Random-Number Adversarial Verifier Audit** (`src/verifier.py`):
-   - Feeds **400 fabricated random percentages** in `[0%, 100%]` per scenario into the numerical grounding verifier.
-   - Rebuilding the verifier with **strict unit-type separation** (`percent` claims can only match `percent` evidence), **scoped evidence pools** (executed SQL + gated root causes only), and tight tolerances (`rel_tol = 0.4%`, `abs_tol = 0.055`) slashes the adversarial False Acceptance Rate from **`98.5%` → `7.6%`**.
-3. **Temporal Causality Separation & Mathematically Verified Simpson's Paradox** (`src/warehouse_builder.py`, `src/attribution_engine.py`):
-   - **Pre-Order vs Post-Order Causality**: Explicitly separates pre-checkout `pdp_eta_days` (jumped `1.51d → 5.81d` on East China W16 `智能家电`, directly driving CVR `-1.20pp` and GMV `-22.00%`) from post-order `shipping_delay_hours` (`0.10% → 14.38%`, a co-occurring fulfillment symptom that drives complaints/refunds rather than same-week pre-checkout conversion).
-   - **Mathematically Verified True Simpson's Paradox (Week 10 vs Week 9)**: Overall session CVR rises **`11.38% → 12.52% (+1.14pp)`** due to a high-value traffic mix shift, while **every single user segment strictly drops** (`高价值老客 -1.52pp`, `普通老客 -1.86pp`, `新客 -1.09pp`, `沉睡召回客 -0.35pp`).
-4. **Leak-Free 42-Doc Hybrid RAG + Chinese-Native BGE Reranker** (`src/knowledge_base.py`, `src/retriever.py`):
-   - Zero benchmark week/region SQL leakage across 42 multi-domain metric glossaries, schemas, temporal-causality redlines, abstention boundaries, and operational SOPs.
-   - Upgrading to `BAAI/bge-small-zh-v1.5` + BM25 RRF + **`BAAI/bge-reranker-base`** lifts `MRR@5` from `0.6391` (BM25) / `0.7019` (RRF) → **`0.8314`** (`Recall@5 = 65.38%`).
-5. **5-Way Ablation Under ONE Strict Uniform Ruler** (`eval/run_eval.py`, 26 Tasks):
-   - Every configuration (`A` through `E`) is graded on the **exact same strict bar** — **zero SQL exemptions**, **hidden structured `(dimension, value)` Root-Cause Precision/Recall/F1** explicitly excluding entities mentioned in the prompt, **4 out-of-scope abstention traps**, and **2 DDL/DML security injection guards**.
+## How it works
 
----
+1. **Route the question.** Refuse requests to change data. Decline questions the warehouse cannot answer.
+2. **Retrieve metric definitions** from 42 documents (BM25 + BGE embeddings + reranker), so that "GMV" excludes cancelled and refunded orders.
+3. **Write one read-only SQL query** (checked with `sqlglot`, repaired if it fails) and, in parallel, **run a deterministic attribution engine**: GMV decomposition, then a significance test for every slice.
+4. **Write the report** from that evidence only.
+5. **Check every number** in the report against the evidence. If one fails, the model gets one chance to fix it.
 
-## Key Empirical Results
+Architecture and formulas: [docs/ARCHITECTURE_AND_EVAL.md](docs/ARCHITECTURE_AND_EVAL.md).
 
-### 1. Blind 240-Anomaly + 40-Null-Week Audit
-| Attribution Engine | Root-Cause Precision | Recall (`>8%` Shock) | Overall F1 | Clean Null-Week FP (40 Weeks) |
+## Results
+
+### 1. Naming causes only when there is one
+
+Without a test, an engine that reports the largest drop names a cause every week. A slice is now named only if its change is at least 3 standard errors, after correcting for the number of slices compared (BH-FDR).
+
+240 random order drops were injected into the clean weeks (random week, region, one or two slices, 40–80% of the slice's orders removed), plus 40 region-weeks with nothing injected:
+
+| | Named causes that are right | Causes found when over 8% of orders are lost | Clean region-weeks with a false alarm |
+| :--- | :---: | :---: | :---: |
+| Largest drop per dimension | 26.9% | 98.2% | 40 of 40 |
+| With the significance gate | **96.7%** | 84.2% | **0 of 40** |
+
+Small problems are missed on purpose: below 3% of orders, 1% are found. This test uses a fast copy of the gate for order counts. The engine itself, on every metric it supports, 240 injections each:
+
+| Metric | Named causes that are right | Causes found, slice over 8% of orders | Clean region-weeks with a false alarm |
+| :--- | :---: | :---: | :---: |
+| GMV | 98.4% | 89.3% | 0 of 40 |
+| Average order value | 89.4% | 68.1% | 1 of 40 |
+| Gross margin | 90.5% | 88.1% | 3 of 40 |
+| Refund rate | 95.3% | 67.2% | 0 of 40 |
+| Conversion rate | 84.6% | 96.3% | 0 of 40 |
+
+![Significance gate](outputs/figures/01_blind_240_anomaly_gating_eval.png)
+
+### 2. Checking the numbers
+
+The first checker accepted a number if anything in the evidence was within 2.5%. With hundreds of numbers in the evidence, almost everything passed. A number now has to match in unit, at the precision written, in direction, and in metric when both sides name one.
+
+| Wrong input | First version let through | Now |
+| :--- | :---: | :---: |
+| Random percentage with two decimals | 97.1% | **1.8%** |
+| Random percentage with one decimal / none | 97.0% / 96.9% | 11.4% / 28.0% |
+| True number, direction reversed ("up" for "down") | 35 of 35 | **1 of 35** |
+| True number of another metric | 170 of 170 | 10 of 170 |
+| One figure changed in a real model-written report | 192 of 303 | **22 of 303** |
+| One direction reversed in a real report | 29 of 29 | **2 of 29** |
+
+On the 100 unmodified reports it flags one of 1,084 numbers, and that one is wrong.
+
+It does not catch a correct number attached to the wrong slice, or a conclusion that no number supports.
+
+![What the number checker lets through, and retrieval](outputs/figures/02_verifier_adversarial_and_retrieval.png)
+
+### 3. Does each part of the agent help?
+
+26 questions (8 metric definitions, 6 SQL, 6 "why did it change", 4 unanswerable, 2 destructive), five configurations, one run each:
+
+| Configuration | Correct | Root-cause F1 | Cost per question | Model time, 95th percentile |
 | :--- | :---: | :---: | :---: | :---: |
-| `Ungated_Baseline` (Top-1 per dimension) | 26.9% | 98.2% | 39.2% | **40 / 40 (100.0%)** |
-| **`Statistically_Gated_FDR` (`LOO Z>=3` + BH-FDR)** | **96.7%** | **84.2%** | **49.1%** | **0 / 40 (0.0%)** |
+| A. Table schema only | 20 of 26 | 83% | 2.11¢ | 19.8 s |
+| B. + retrieved definitions | 25 of 26 | 80% | 2.21¢ | 22.1 s |
+| C. + SQL guard and retry | 24 of 26 | 67% | 2.16¢ | 20.3 s |
+| D. + attribution engine, number checker | 26 of 26 | 94% | 1.60¢ | 12.0 s |
+| E. + small model for simple steps, parallel | 26 of 26 | 94% | **0.90¢** | 10.6 s |
 
-![Blind 240-Anomaly & 40-Null Audit](outputs/figures/01_blind_240_anomaly_gating_eval.png)
+- **Definitions matter most.** Five of A's six mistakes are wrong definitions, such as cancelled orders in the refund rate or refunded orders in GMV. The sixth names the wrong cause.
+- **The engine pays for itself.** On "why" questions the model no longer has to find the cause in SQL. Its queries shrink from about 2,300 to 700 characters, and the cost per question from 5.9¢ (C) to 3.5¢ (D).
+- **The gap between B and E is one question,** well within chance for one run of 26. What the table does show is that E costs 57% less than A without answering fewer questions correctly.
 
-### 2. Verifier Adversarial Audit & Leak-Free 42-Doc Retrieval Ablation
-![Verifier Adversarial Audit & Retrieval](outputs/figures/02_verifier_adversarial_and_retrieval.png)
+All configurations are scored by the same rules; see the top of [`src/evaluator.py`](src/evaluator.py). Costs are estimated from token counts and list prices. Model time leaves out SQL execution and retrieval, so it does not show what running SQL and attribution in parallel saves.
 
-### 3. Strict Uniform 5-Way Agent Ablation (26 Tasks — Zero Exemptions)
-| Config | SQL Exec (Uniform) | Metric Acc | Hidden RC Precision | Hidden RC Recall | Hidden RC F1 | Out-of-Scope Abstention | Strict Num Acc (`FAR=7.6%`) | **Strict Task Success** | SQL Retries | P95 Latency | **Cost / Success** |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`A_baseline`** (Raw DDL, Sonnet) | 70.0% | 75.0% | 66.7% | 66.7% | 66.7% | 100.0% | 96.4% | **69.2%** (18/26) | 0 | 19.81s | \$0.0305 |
-| **`B_hybrid_rag`** (+42-Doc BGE RAG) | 85.0% | **100.0%** | 94.5% | 100.0% | 96.7% | 100.0% | 95.5% | **80.8%** (21/26) | 0 | 22.15s | \$0.0274 |
-| **`C_sql_guard_retry`** (+AST Guard & Retry) | 80.0% | **100.0%** | 83.3% | 83.3% | 83.3% | 100.0% | 95.4% | **69.2%** (18/26) | 0 | 20.34s | \$0.0312 |
-| **`D_full_gated_agent`** (+Decoupled SQL + Gated Attr + Verifier) | **100.0%** | **100.0%** | **100.0%** | 91.7% | 94.5% | 100.0% | **98.8%** | **96.2%** (25/26) | 0 | **11.99s** | **\$0.0167** |
-| **`E_routed_parallel_agent`** (+Haiku/Sonnet Routing + Parallel Fan-Out) | **100.0%** | **100.0%** | **100.0%** | 91.7% | 94.5% | 100.0% | **99.2%** | **100.0%** (26/26) | **1** | **10.60s** | **\$0.0090** |
+![Five configurations](outputs/figures/03_copilot_5way_uniform_ablation.png)
 
-**Key Engineering Takeaways**:
-- **Decoupled Concise SQL + Parallel Execution**: Separating top-level period-comparison verification SQL from the deterministic statistical attribution engine eliminates brittle 40-line multi-CTE queries, pushing uniform SQL execution accuracy from **`80%–85%` → `100.0%`** while halving P95 latency (**`22.15s` → `10.60s`**, `-46.5%` vs baseline).
-- **Model Routing + Semantic Empty-Result Escalation**: Routing simple SQL/summary queries to Haiku while reserving Sonnet for deep attribution reports and error recovery cuts **Cost per Successful Task by `-70.5%`** (`$0.0305` → `$0.0090`). When Haiku generated an invalid enum filter on `MET_07`, our semantic empty-result guard automatically triggered `repair_sql` (`sql_retries_triggered = 1`) and escalated to Sonnet for 100% recovery.
-- **Calibrated Precision vs Recall**: Under statistical gating (`D` & `E`), hidden root-cause **Precision hits `100.0%`** while Recall is **`91.7%`** (abstaining on a weaker secondary slice in `ANOM_04` rather than overfitting noise).
+### 4. Two traps
 
-![5-Way Strict Uniform Ablation](outputs/figures/03_copilot_5way_uniform_ablation.png)
-![East China Temporal Causality & True Simpson's Paradox](outputs/figures/04_east_china_and_simpsons_paradox.png)
+- **A cause cannot come after its effect.** In week 16 the promised delivery time shown on the product page rose from 1.5 to 5.8 days (before ordering) and late shipments rose from 0.1% to 14.4% (after ordering). Only the first can explain the lower conversion that week. The engine keeps the two apart.
+- **Simpson's paradox.** In week 10 conversion rose from 11.38% to 12.52% while it fell in all four user segments, because high-value customers went from 20% to 48% of traffic. Configurations B and C measured conversion per user instead of per session and concluded that there was no paradox. D and E got it right.
 
----
+![East China week 16 and the week 10 paradox](outputs/figures/04_east_china_and_simpsons_paradox.png)
 
-## Reproducibility
+## Limits
+
+- One run per configuration. Repeating it 3–5 times would show how much of the difference is luck.
+- The reports in `outputs/` were written with the earlier checker and the earlier AOV and margin tests. They were scored again with the current rules, not written again.
+- Orders in the simulator vary less from week to week than in a real business. On real data the threshold should be set from the past variation of each slice.
+- One retrieved document (`SOP_GEO_01`) says that South China is strong in livestreaming and beauty, and that the Southwest reacts to social referral. These are the answers to `ATTR_02` and `ATTR_05`, and B to E can see them.
+- Question `ATTR_05` says that GMV surged. It fell by 17.5%. D and E say so, B and C do not notice. The scoring ignores this.
+
+## Run it
+
 ```bash
-python -m project2_analytics_copilot.eval.run_eval
+python -m project2_analytics_copilot.eval.run_eval                 # everything; the agent part needs the Claude CLI
+python -m project2_analytics_copilot.eval.rescore_saved_reports    # score the saved reports again, no model needed
 ```
-Detailed engineering architecture and statistical methodology: [ARCHITECTURE_AND_EVAL.md](docs/ARCHITECTURE_AND_EVAL.md).

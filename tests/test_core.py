@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 
 import duckdb
 import numpy as np
@@ -353,3 +354,67 @@ def test_lazada_figure_and_corrected_p_values_come_from_the_saved_results(tmp_pa
     assert lazada_debias._with_holm(plain).to_dict(orient="records") == lz["coverage_frontier_drope"]
     lazada_debias.plot_lazada_results(lz, tmp_path)
     assert (tmp_path / "08_lazada_observational_debiasing_rct.png").exists()
+
+
+def test_readme_numbers_match_the_saved_results():
+    """If this fails, results changed and the sentence quoting them has to change too."""
+    root = PROJECT_DIR.parent
+    p1 = _saved(PROJECT_DIR / "outputs" / "project1_results.json")
+    lz = _saved(PROJECT_DIR / "outputs" / "lazada_debiasing_results.json")
+    p2 = _saved(PROJECT2_DIR / "outputs" / "project2_eval_results.json")
+
+    bias = lz["selection_bias_forensics"]
+    runs = lz["seed_stability"]
+    dr = runs["by_model"]["Cross_Fitted_DR_Learner"]
+    vs_random = [r["dr_vs_random"] for r in runs["runs"] if r["model"] == "Cross_Fitted_DR_Learner"]
+    rule = p1["act1_hillstrom_forensic_audit"]["one_line_rule_vs_ml_visits_per_100"]
+    criteo = p1["act2_criteo_13_98m_scale"]
+    gate = p2["blind_240_anomaly_40_null_eval"]["comparison"]
+    checker = p2["verifier_adversarial_audit"]
+    config = {r["config"][0]: r for r in p2["agent_ablation_uniform_5way"]}
+
+    both_readmes = [
+        f"{bias['bias_overstatement_factor']:.1f} times",
+        f"from {bias['naive_train_lift_pp'] - bias['true_rct_ate_pp']:.2f}",
+        f"{dr['effect_abs_error_pp']:.2f}",
+        f"{min(vs_random):.1f} to {max(vs_random):.1f} times",
+        f"{rule['rule_womens_only_to_womens_else_mens']['inc_visits_per_100']:.2f} vs {rule['ml_multi_arm_xlearner']['inc_visits_per_100']:.2f}",
+        f"p = {rule['rule_minus_ml_paired']['p_value']:.2f}",
+    ]
+    quoted = {
+        root / "README.md": both_readmes
+        + [
+            f"{gate['Ungated_Baseline']['overall_precision_pct']:.0f}% to {gate['Statistically_Gated_FDR']['overall_precision_pct']:.0f}%",
+            f"{checker['random_pct_accepted_pct']['current']['two_decimals']}%",
+            f"{checker['random_pct_accepted_pct']['flat_bag']['two_decimals']}%",
+            f"notices {checker['corrupted_real_reports']['noticed_pct']['current']['changed_figure']:.0f}%",
+            f"from {config['A']['cost_per_task_usd'] * 100:.1f} to {config['E']['cost_per_task_usd'] * 100:.1f} US cents",
+        ],
+        PROJECT_DIR / "README.md": both_readmes
+        + [
+            f"first in {runs['dr_learner_first_in']} of {len(runs['seeds'])} runs",
+            f"effect of {bias['aipw_effect_on_log_population_pp']:.2f} for the log users",
+            f"p = {criteo['paired_bootstrap_qini_best_vs_naive']['p_value_two_sided']:.2f}",
+            f"{lz['covariate_balance_audit']['raw_train_n_feats_smd_gt_01']} of {lz['n_features']} features",
+            f"overlap weights {lz['covariate_balance_audit']['overlap_train_n_feats_smd_gt_01']}",
+        ]
+        + [f"({r['qini_min']:.0f}–{r['qini_max']:.0f})" for r in runs["by_model"].values()]
+        + [f"{r['top30_per_100']:.3f}" for r in runs["by_model"].values()]
+        + [f"{r['p_vs_biased_t_holm']:.2f} |" for r in lz["coverage_frontier_drope"]]
+        + [f"{r['mean_profit_rmb_m']:.2f}" for r in p1["act4_lookup_table_benchmark"]["policies"]],
+        PROJECT2_DIR / "README.md": [
+            f"{p2['warehouse']['table_row_counts']['fact_sessions']:,} sessions",
+            f"{p2['warehouse']['table_row_counts']['fact_orders']:,} orders",
+            f"{gate['Ungated_Baseline']['overall_precision_pct']:.1f}%",
+            f"{gate['Statistically_Gated_FDR']['overall_precision_pct']:.1f}%",
+        ]
+        + [f"{r['precision_pct']}% | {r['recall_over_8pct_pct']}% | {r['clean_weeks_flagged']} of 40" for r in p2["engine_check_by_metric"].values()]
+        + [f"{checker['random_pct_accepted_pct'][k]['two_decimals']}%" for k in ("flat_bag", "current")]
+        + [f"| {r['n_success']} of 26 | {r['rc_f1_pct']:.0f}% |" for r in config.values()],
+    }
+    missing = [f"{path.parent.name}/{path.name}: {q!r}" for path, items in quoted.items() for q in items if q not in path.read_text(encoding="utf-8")]
+    assert not missing, "\n".join(missing)
+
+    # Bootstrap p-values move a little between numpy versions, so they only have to be close.
+    said = re.search(r"plain conversion model \(p = (0\.\d+)", (PROJECT_DIR / "README.md").read_text(encoding="utf-8"))
+    assert abs(float(said.group(1)) - runs["predictions_averaged_over_seeds"]["qini_dr_minus_plain"]["p_value_two_sided"]) < 0.08

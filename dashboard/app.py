@@ -1,10 +1,5 @@
-"""Unified Interactive Executive Dashboard (Audited V2):
-  - Project 1: Act I Hillstrom 64k Forensic Audit | Act II Real Criteo 13.98M Scale |
-               Act III Live Lagrangian Dual O(N*K) Multi-Tier Budget Simulator
-  - Project 2: Live Statistically Gated & Model-Routed Analytics Copilot |
-               Blind 240-Anomaly / 40-Null Audit & Strict Uniform 5-Way Ablation Explorer
+"""Streamlit app: results of both projects, a live budget simulator and the live agent.
 
-Launch:
   streamlit run dashboard/app.py
 """
 from __future__ import annotations
@@ -64,18 +59,18 @@ def load_retriever():
     return HybridRAGRetriever(use_neural_models=False)
 
 
-st.title("📊 Causal Uplift Forensics & Trustworthy Attribution Agent Evaluation")
+st.title("📊 优惠券增量评估 & 可核验的归因分析 Agent")
 st.caption(
-    "Project 1: Hillstrom 64k Cross-Fitted Audit + Criteo 13.98M Scale + Lagrangian Dual OR  |  "
-    "Project 2: Statistically Gated Root-Cause Attribution (240 Blind Anomalies + 40 Null Weeks) & Strict Uniform 5-Way Ablation"
+    "项目一：Hillstrom、Criteo、阿里 Lazada 三份公开的真实用户数据，加一组模拟优惠券。  "
+    "项目二：电商数仓由脚本生成，异常是人为注入的，所以知道标准答案。"
 )
 
 tab1, tab2, tab3, tab4 = st.tabs(
     [
-        "🔬 P1: Act I–III 真实数据审计 (Hillstrom / Criteo 13.98M / Lazada 1.11M)",
-        "💰 P1: Act IV 实时拉格朗日对偶预算模拟器",
-        "🤖 P2: 实时归因 Copilot (支持并行与大小模型路由)",
-        "📏 P2: 240盲测门控 & 统一尺子 5 组消融评测",
+        "🔬 项目一：三份真实数据 (Act I–III)",
+        "💰 项目一：模拟优惠券与预算 (Act IV)",
+        "🤖 项目二：归因 Agent 在线提问",
+        "📏 项目二：盲测与消融结果",
     ]
 )
 
@@ -87,54 +82,67 @@ with tab1:
     if not p1:
         st.warning("请先运行 `python -m project1_uplift_subsidy.run_pipeline`。")
     else:
-        st.subheader("Act I — Hillstrom 64k 交叉拟合审计（揭穿单次切分假象 & 1 行规则对照）")
+        st.subheader("Act I — Hillstrom 邮件实验，6.4 万用户：一行规则与机器学习相当")
         ha = p1["act1_hillstrom_forensic_audit"]
         cf6 = ha["cross_fitted_6seed_spend_audit"]
         rv = ha["one_line_rule_vs_ml_visits_per_100"]
 
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("全样本 64k 男装邮件真实 iROI", f"{ha['full_64k_blanket_mens']['iroi']:+.2f}x", "非单测试集 -0.31x")
-        c2.metric("6 种子交叉拟合胜率 (DR vs Naive)", cf6["dr_learner_wins_vs_naive"], f"均差 ${cf6['mean_dr_minus_naive_per_user']:+.4f}/人")
-        c3.metric("80% 功效所需样本量", f"{cf6['required_n_80pct_power_for_0029_diff']:,}", "测试集仅 12,800")
-        c4.metric("1 行品类规则 vs ML (访问/百人)", f"+{rv['rule_womens_only_to_womens_else_mens']['inc_visits_per_100']:.2f}", f"ML=+{rv['ml_multi_arm_xlearner']['inc_visits_per_100']:.2f} (p={rv['rule_minus_ml_paired']['p_value']:.2f})")
+        c1.metric("全员发男装邮件，每花 1 美元净赚", f"{ha['full_64k_blanket_mens']['iroi']:+.2f} 美元", "95% 区间包含 0", delta_color="off")
+        c2.metric("uplift 策略比按购买概率排序，每人多赚", f"{cf6['mean_dr_minus_naive_per_user']:+.3f} 美元", "6 次交叉拟合的均值，每次都不显著", delta_color="off")
+        c3.metric("验证每人 0.029 美元差异所需用户", f"{cf6['required_n_80pct_power_for_0029_diff']:,}", "实验只有 64,000 人", delta_color="off")
+        c4.metric("一行品类规则（每百人多带来的访问）", f"+{rv['rule_womens_only_to_womens_else_mens']['inc_visits_per_100']:.2f}", f"机器学习 +{rv['ml_multi_arm_xlearner']['inc_visits_per_100']:.2f}，p={rv['rule_minus_ml_paired']['p_value']:.2f}", delta_color="off")
 
         st.dataframe(pd.DataFrame(cf6["seed_details"]), use_container_width=True, hide_index=True)
 
-        st.divider()
-        st.subheader("Act II — Real Criteo Uplift v2.1 (13,979,592 行全表审计 + 150 万分层实验)")
-        cr = p1["act2_criteo_13_98m_scale"]
-        aud = cr["full_13_98m_audit"]
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("全表扫描行数 (DuckDB)", f"{aud['total_rows']:,}", f"Treatment={aud['treatment_rate']*100:.1f}%")
-        k2.metric("Top Decile 访问增益", f"+{cr['cate_calibration']['deciles'][0]['empirical_uplift']*100:.2f}pp", f"Calibration Slope={cr['cate_calibration']['calibration_slope']:.2f}")
-        k3.metric("DR-OPE 相对 SNIPS 方差缩减", f"{cr['budget_policy_drope_comparison'][0]['dr_ope_se_reduction_vs_snips_pct']:+.1f}%", "SE Reduction @ Top 20%")
-        k4.metric("拉格朗日对偶 100 万用户求解耗时", f"{cr['lagrangian_dual_1m_benchmark']['solve_1m_users_ms']:.1f} ms", "线性 O(N·K)")
+        cr = p1.get("act2_criteo_13_98m_scale")
+        if cr:
+            st.divider()
+            st.subheader("Act II — Criteo 广告实验，1,398 万行：uplift 模型与普通访问模型打平")
+            aud, pq = cr["full_13_98m_audit"], cr["paired_bootstrap_qini_best_vs_naive"]
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("全表行数", f"{aud['total_rows']:,}", f"实验组占 {aud['treatment_rate']*100:.0f}%", delta_color="off")
+            k2.metric("最优 uplift 模型 Qini", f"{pq['qini_a']:,.0f}", f"普通访问模型 {pq['qini_b']:,.0f}，p={pq['p_value_two_sided']:.2f}", delta_color="off")
+            k3.metric("预测最高的 10% 用户，访问率提升", f"+{cr['cate_calibration']['deciles'][0]['empirical_uplift']*100:.2f} 个百分点")
+            k4.metric("DR-OPE 比 SNIPS 的标准误", f"-{cr['budget_policy_drope_comparison'][0]['dr_ope_se_reduction_vs_snips_pct']:.0f}%")
 
-        col_l, col_r = st.columns(2)
-        with col_l:
-            st.markdown("**500k 留出测试集模型对比**")
-            st.dataframe(pd.DataFrame(cr["visit_model_comparison"]), use_container_width=True, hide_index=True)
-        with col_r:
-            st.markdown("**DR-OPE 预算约束策略对比（20% / 30% / 50%）**")
-            st.dataframe(pd.DataFrame(cr["budget_policy_drope_comparison"]), use_container_width=True, hide_index=True)
+            col_l, col_r = st.columns(2)
+            with col_l:
+                st.markdown("**五种模型在 50 万留出用户上的排序能力**")
+                st.dataframe(pd.DataFrame(cr["visit_model_comparison"]), use_container_width=True, hide_index=True)
+            with col_r:
+                st.markdown("**只能触达 20% / 30% / 50% 用户时的策略价值**")
+                st.dataframe(pd.DataFrame(cr["budget_policy_drope_comparison"]), use_container_width=True, hide_index=True)
 
         if lazada:
             st.divider()
-            st.subheader("Act III — 阿里 Lazada 真实电商发券纠偏（92.7 万有偏生产日志 → 18.2 万真 RCT 留出验证）")
+            st.subheader("Act III — 阿里 Lazada 发券日志：92.7 万行有偏日志训练，18.2 万人随机实验检验")
             sbf = lazada["selection_bias_forensics"]
             bal = lazada["covariate_balance_audit"]
+            runs = lazada.get("seed_stability")  # None after a run with --seeds 1
+            if runs:
+                dr_error = runs["by_model"]["Cross_Fitted_DR_Learner"]["effect_abs_error_pp"]
+            else:
+                dr_error = next(m["ate_abs_error_pp"] for m in lazada["model_comparison_on_true_rct"] if m["model"] == "Cross_Fitted_DR_Learner")
             l1, l2, l3, l4 = st.columns(4)
-            l1.metric("生产日志选择偏差放大倍数", f"{sbf['bias_overstatement_factor']:.1f}×", f"有偏 +{sbf['naive_train_lift_pp']:.2f}pp vs 真RCT +{sbf['true_rct_ate_pp']:.3f}pp")
-            l2.metric("倾向得分 AUC (有偏 vs RCT)", f"{bal['propensity_auc_biased_train']:.3f}", f"真RCT测试集 = {bal['propensity_auc_true_rct_test']:.3f}")
-            l3.metric("83维 Mean |SMD| 平衡修复", f"{bal['overlap_train_mean_abs_smd']:.3f}", f"原始 {bal['raw_train_mean_abs_smd']:.3f} → Overlap")
-            l4.metric("最优纠偏 DR-Learner Qini", "+79.8", "vs Biased T (+29.2), Top30% p=0.035")
+            l1.metric("日志把发券效果放大", f"{sbf['bias_overstatement_factor']:.1f} 倍", f"日志 +{sbf['naive_train_lift_pp']:.2f}，随机实验 +{sbf['true_rct_ate_pp']:.2f} 个百分点", delta_color="off")
+            l2.metric("DR-Learner 平均效应的误差（个百分点）", f"{dr_error:.2f}", f"直接相减 {sbf['naive_train_lift_pp'] - sbf['true_rct_ate_pp']:.2f}", delta_color="off")
+            l3.metric("重叠加权后仍不平衡的特征", f"{bal['overlap_train_n_feats_smd_gt_01']} / {lazada['n_features']}", f"加权前 {bal['raw_train_n_feats_smd_gt_01']}", delta_color="off")
+            if runs:
+                avg = runs["predictions_averaged_over_seeds"]
+                l4.metric(
+                    f"DR-Learner 在 {len(runs['seeds'])} 次训练里排第一",
+                    f"{runs['dr_learner_first_in']} 次",
+                    f"对普通转化模型 p={avg['qini_dr_minus_plain']['p_value_two_sided']:.2f}，对未纠偏 T-Learner p={avg['qini_dr_minus_biased_t']['p_value_two_sided']:.2f}",
+                    delta_color="off",
+                )
 
             lc1, lc2 = st.columns(2)
             with lc1:
-                st.markdown("**7 组有偏日志训练模型 → 18.2 万真 RCT 测试集对比**")
+                st.markdown("**七种模型在随机实验上的表现**")
                 st.dataframe(pd.DataFrame(lazada["model_comparison_on_true_rct"]), use_container_width=True, hide_index=True)
             with lc2:
-                st.markdown("**18.2 万真 RCT 覆盖率前沿（DR-OPE + 拉格朗日对偶）**")
+                st.markdown("**不同发券比例的效果（_holm 列是六个比例一起看的校正 p 值）**")
                 st.dataframe(pd.DataFrame(lazada["coverage_frontier_drope"]), use_container_width=True, hide_index=True)
 
 with tab2:
@@ -142,7 +150,18 @@ with tab2:
         st.warning("请先运行 Project 1。")
     else:
         tb = p1["act3_trackB_multitier_or"]
-        st.subheader("Act III — 公平基线对比（含全员发 5 元 & 除 Champions 外发 5 元）与赢家诅咒收缩")
+        st.subheader("Act IV — 模拟优惠券：16 格查找表的利润接近 uplift 模型")
+        lk = p1.get("act4_lookup_table_benchmark")
+        if lk:
+            st.caption(f"{lk['n_splits']} 份模拟数据的平均。月利润是模拟器里的真值，单位百万元。查找表只用训练数据里每个人群的平均值。")
+            st.dataframe(
+                pd.DataFrame(lk["policies"])[["policy", "n_cells", "mean_profit_rmb_m", "pct_of_uplift_model"]].rename(
+                    columns={"policy": "策略", "n_cells": "格子数", "mean_profit_rmb_m": "月利润（百万元）", "pct_of_uplift_model": "相当于 uplift 模型的 %"}
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+        st.markdown("**单份模拟数据上的离线评估**")
         pol_rows = []
         for k, v in tb["policy_comparison"].items():
             pol_rows.append(
@@ -159,14 +178,14 @@ with tab2:
         st.dataframe(pd.DataFrame(pol_rows), use_container_width=True, hide_index=True)
 
         st.divider()
-        st.subheader("实时拉格朗日对偶 $O(N \\cdot K)$ 多档优惠券预算模拟器（含保守收缩 $\\gamma$）")
+        st.subheader("预算模拟器：拖动滑块，实时重新分配 0 / 5 / 10 / 20 元券")
         sim_df = load_p1_sim()
         if sim_df is not None:
             sc1, sc2, sc3, sc4 = st.columns(4)
             budget_m = sc1.slider("月度预算上限 (¥M)", 2.0, 20.0, 10.0, 1.0)
             margin_pct = sc2.slider("平台综合毛利率 (%)", 20, 45, 32, 1)
             cost_mult = sc3.slider("券成本系数", 0.7, 1.4, 1.0, 0.05)
-            gamma = sc4.slider("赢家诅咒保守收缩 γ", 0.0, 1.0, 0.30, 0.05)
+            gamma = sc4.slider("对不确定估计的惩罚 γ", 0.0, 1.0, 0.0, 0.05, help="让预测更接近真实，但在模拟器里并不提高真实利润")
 
             n_test = len(sim_df)
             scale_factor = 4_000_000 / n_test
@@ -190,7 +209,7 @@ with tab2:
             )
 
             mc1, mc2, mc3, mc4 = st.columns(4)
-            mc1.metric("拉格朗日对偶求解耗时", f"{dual_info['solve_ms']:.1f} ms", f"λ* = {dual_info['lambda_star']:.4f}")
+            mc1.metric("求解耗时", f"{dual_info['solve_ms']:.1f} ms", f"λ* = {dual_info['lambda_star']:.4f}")
             mc2.metric("实耗月度预算", f"¥{ev['total_cost']*scale_factor/1e6:.2f}M", f"上限 ¥{budget_m:.1f}M")
             mc3.metric("SNIPS 月度增量净利", f"¥{ev['total_inc_net']*scale_factor/1e6:+.2f}M")
             mc4.metric("增量 ROI (iROI)", f"{ev['iroi']:+.2f}x", f"覆盖率 {ev['treated_rate_pct']:.1f}%")
@@ -204,7 +223,7 @@ with tab2:
             st.plotly_chart(fig_mix, use_container_width=True)
 
 with tab3:
-    st.subheader("🤖 统计学门控与大小模型路由数据分析 Copilot")
+    st.subheader("🤖 向模拟数仓提问（需要本机装有 Claude CLI）")
     presets = [
         "为什么上周华东地区的 GMV 下降了？主要是由哪个品类造成的？下单前和下单后机制有什么区别？",
         "第10周全站整体转化率相比第9周上涨了，这是不是真实的转化提升？请检查是否存在辛普森悖论。",
@@ -228,10 +247,12 @@ with tab3:
         ver = out.get("verification", {})
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("执行状态", "数据边界拒答" if out.get("abstained") else ("安全拦截" if out.get("sql_blocked_security") else ("SQL成功" if out.get("sql_success") else "SQL失败")))
-        c2.metric("严格分桶数值准确率", f"{ver.get('numerical_accuracy', 0)*100:.1f}%")
+        c2.metric("有证据支持的数字", f"{ver.get('numerical_accuracy', 0)*100:.1f}%")
         c3.metric("门控识别根因数", f"{len(out.get('predicted_root_causes', []))}")
         c4.metric("耗时 / 成本", f"{out.get('llm_latency_sec', 0):.2f}s", f"${out.get('total_cost_usd', 0):.5f}")
         st.info(out.get("report", ""))
+        if ver.get("unverified_details"):
+            st.warning("未通过核验：" + "；".join(ver["unverified_details"]))
         with st.expander("🔍 查看执行 Trace、结构化门控根因与只读 SQL"):
             st.write("**Trace**:", out.get("trace", []))
             st.write("**Structured Root Causes**:", out.get("predicted_root_causes", []))
@@ -241,18 +262,25 @@ with tab4:
     if not p2:
         st.warning("请先运行 `python -m project2_analytics_copilot.eval.run_eval`。")
     else:
-        st.subheader("1. 盲测 240 随机异动 + 40 零异动周次（显著性门控前后对比）")
+        st.caption("数据由 warehouse_builder.py 生成，异常是注入的，所以知道标准答案。")
+        st.subheader("1. 注入 240 个随机异常 + 40 个正常的区域周")
         bc = p2["blind_240_anomaly_40_null_eval"]["comparison"]
         u, g = bc["Ungated_Baseline"], bc["Statistically_Gated_FDR"]
         b1, b2, b3, b4 = st.columns(4)
-        b1.metric("报出根因精确率 (Precision)", f"{g['overall_precision_pct']:.1f}%", f"基线 {u['overall_precision_pct']:.1f}%")
-        b2.metric("40 正常周次误报数 (Null FP)", g["null_week_false_positives"], f"基线 {u['null_week_false_positives']}")
-        b3.metric("大异动 (>8%) 召回率", f"{g['recall_by_shock_size']['>8%']['recall_pct']:.1f}%", f"基线 {u['recall_by_shock_size']['>8%']['recall_pct']:.1f}%")
+        b1.metric("报出的根因里正确的", f"{g['overall_precision_pct']:.1f}%", f"没有显著性检验时 {u['overall_precision_pct']:.1f}%", delta_color="off")
+        b2.metric("正常周误报", g["null_week_false_positives"], f"没有显著性检验时 {u['null_week_false_positives']}", delta_color="off")
+        b3.metric("影响 8% 以上订单的异常，找到", f"{g['recall_by_shock_size']['>8%']['recall_pct']:.1f}%", f"没有显著性检验时 {u['recall_by_shock_size']['>8%']['recall_pct']:.1f}%", delta_color="off")
         va = p2["verifier_adversarial_audit"]
-        b4.metric("400 随机百分比对抗误放行率", f"{va['strict_typed_scoped_far_pct']:.1f}%", f"旧版 {va['legacy_flat_bag_far_pct']:.1f}%")
+        b4.metric("随机百分比通过核验", f"{va['strict_typed_scoped_far_pct']:.1f}%", f"第一版 {va['legacy_flat_bag_far_pct']:.1f}%", delta_color="off")
+        st.markdown("**归因引擎逐个指标的表现（每个指标注入 240 次）**")
+        st.dataframe(
+            pd.DataFrame(p2["engine_check_by_metric"]).T.reset_index().rename(columns={"index": "指标"}),
+            use_container_width=True,
+            hide_index=True,
+        )
 
-        st.subheader("2. 统一严格尺子 5 组消融实验总表（26 题，零豁免）")
+        st.subheader("2. 五种配置回答同样的 26 题（各跑一次）")
         st.dataframe(pd.DataFrame(p2["agent_ablation_uniform_5way"]), use_container_width=True, hide_index=True)
 
-        st.subheader("3. 零泄漏 42 篇知识库检索消融")
+        st.subheader("3. 四种检索方式（42 篇文档）")
         st.dataframe(pd.DataFrame(p2["retrieval_ablation"]), use_container_width=True, hide_index=True)

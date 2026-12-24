@@ -1,6 +1,6 @@
 {
   "warehouse": {
-    "db_path": "/Users/yiyi/Documents/GitHub/copilot-and-uplift/project1_uplift_subsidy/data/uplift_warehouse.duckdb",
+    "db_path": "uplift_warehouse.duckdb",
     "data_quality": {
       "total_rows": 64000,
       "distinct_users": 64000,
