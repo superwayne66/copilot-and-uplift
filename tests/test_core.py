@@ -11,13 +11,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from project1_uplift_subsidy.src import lazada_debias, visualizations
+from project1_uplift_subsidy.src import lazada_data_fusion, lazada_debias, visualizations
 from project1_uplift_subsidy.src.data_loader import PROJECT_DIR
 from project1_uplift_subsidy.src.evaluation import compute_qini_and_auuc, perfect_qini_area
 from project1_uplift_subsidy.src.lookup_benchmark import lookup_table_policy
 from project1_uplift_subsidy.src.optimizer import solve_lagrangian_dual, solve_multitier_milp
 from project2_analytics_copilot.eval.rescore_saved_reports import rescore
-from project2_analytics_copilot.src.agent import ABLATION_CONFIGS, AnalyticsCopilotAgent
+from project2_analytics_copilot.src import agent as agent_mod
+from project2_analytics_copilot.src.agent import ABLATION_CONFIGS, AnalyticsCopilotAgent, parse_intent
 from project2_analytics_copilot.src.attribution_engine import (
     _aov_change_z,
     _margin_change_z,
@@ -27,6 +28,7 @@ from project2_analytics_copilot.src.attribution_engine import (
 )
 from project2_analytics_copilot.src.evaluator import concludes_simpsons_paradox, score_answer, score_structured_root_causes
 from project2_analytics_copilot.src.llm_client import LLMResponse
+from project2_analytics_copilot.src.mcp_server import handle_mcp_request
 from project2_analytics_copilot.src.retriever import HybridRAGRetriever
 from project2_analytics_copilot.src.sql_guard import validate_readonly_sql
 from project2_analytics_copilot.src.verifier import verify_numerical_accuracy
@@ -356,22 +358,94 @@ def test_lazada_figure_and_corrected_p_values_come_from_the_saved_results(tmp_pa
     assert (tmp_path / "08_lazada_observational_debiasing_rct.png").exists()
 
 
+def test_lazada_data_fusion_figure_and_summary(tmp_path):
+    df_res = _saved(PROJECT_DIR / "outputs" / "lazada_data_fusion_results.json")
+    assert len(df_res["seeds"]) == 5
+    fs = df_res["five_seed_summary"]
+    assert fs["Fusion_Affine_Calibrated"]["decile_ece_pp_mean"] < fs["Obs_DR_Only"]["decile_ece_pp_mean"]
+    assert fs["Fusion_Affine_Calibrated"]["qini_mean"] > fs["RCT_5pct_Only"]["qini_mean"]
+    lazada_data_fusion.plot_data_fusion_results(df_res, tmp_path)
+    assert (tmp_path / "09_lazada_rct_data_fusion.png").exists()
+
+
+def test_parse_intent_uses_live_warehouse_metadata_without_keyword_regex():
+    assert not hasattr(agent_mod, "OUT_OF_SCOPE_RE"), "Hardcoded out-of-scope keyword regex must not exist"
+    if not DB_PATH.exists():
+        pytest.skip("Warehouse DB not built yet")
+    # Dynamic latest week & region from DuckDB (no hardcoded week_curr=16)
+    res = parse_intent("为什么上周华东地区的GMV下降了？", db_path=DB_PATH)
+    assert res["intent"] == "anomaly_attribution"
+    assert res["attr_params"]["week_curr"] == 16 and res["attr_params"]["region"] == "华东"
+    # Unseen out-of-scope query must NOT be short-circuited by regex at parse_intent
+    oos = parse_intent("请统计上周小红书渠道的广告花费和站外ROI", db_path=DB_PATH)
+    assert oos["intent"] != "out_of_scope"
+
+
+def test_mcp_server_jsonrpc_tools_and_ddl_block():
+    init = handle_mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert init["result"]["serverInfo"]["name"] == "datamind-analytics-copilot"
+    tools = handle_mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+    names = {t["name"] for t in tools["result"]["tools"]}
+    assert {"inspect_schema", "query_readonly_sql", "run_gated_attribution", "verify_report_numbers"} <= names
+
+    if DB_PATH.exists():
+        sch = handle_mcp_request({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "inspect_schema", "arguments": {}}})
+        payload = json.loads(sch["result"]["content"][0]["text"])
+        assert payload["ok"] and "fact_orders" in payload["schema"]
+
+        bad = handle_mcp_request({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "query_readonly_sql", "arguments": {"sql": "DROP TABLE fact_orders"}},
+        })
+        bad_payload = json.loads(bad["result"]["content"][0]["text"])
+        assert not bad_payload["ok"] and bad_payload["blocked_security"]
+
+        good = handle_mcp_request({
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": {"name": "query_readonly_sql", "arguments": {"sql": "SELECT COUNT(*) AS n FROM fact_orders"}},
+        })
+        good_payload = json.loads(good["result"]["content"][0]["text"])
+        assert good_payload["ok"] and good_payload["rows"][0]["n"] == 49184
+
+    ver = handle_mcp_request({
+        "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+        "params": {
+            "name": "verify_report_numbers",
+            "arguments": {"report_text": "有效GMV为 464,436.54 元。", "sql_rows": [{"valid_gmv": 464436.54}]},
+        },
+    })
+    ver_payload = json.loads(ver["result"]["content"][0]["text"])
+    assert ver_payload["ok"] and ver_payload["numerical_accuracy"] == 1.0
+
+
+def test_olist_zero_shot_saved_results_integrity():
+    ol = _saved(PROJECT2_DIR / "outputs" / "olist_zero_shot_results.json")
+    assert ol["n_tasks"] == 10 and ol["n_success"] == 9
+    assert ol["real_sql_exec_accuracy_pct"] == 100.0
+    assert ol["warehouse"]["n_tables"] == 9
+    assert sum(ol["warehouse"]["table_row_counts"].values()) == 1_550_922
+
+
 def test_readme_numbers_match_the_saved_results():
     """If this fails, results changed and the sentence quoting them has to change too."""
     root = PROJECT_DIR.parent
     p1 = _saved(PROJECT_DIR / "outputs" / "project1_results.json")
     lz = _saved(PROJECT_DIR / "outputs" / "lazada_debiasing_results.json")
+    lz_f = _saved(PROJECT_DIR / "outputs" / "lazada_data_fusion_results.json")
     p2 = _saved(PROJECT2_DIR / "outputs" / "project2_eval_results.json")
+    ol = _saved(PROJECT2_DIR / "outputs" / "olist_zero_shot_results.json")
 
     bias = lz["selection_bias_forensics"]
     runs = lz["seed_stability"]
     dr = runs["by_model"]["Cross_Fitted_DR_Learner"]
     vs_random = [r["dr_vs_random"] for r in runs["runs"] if r["model"] == "Cross_Fitted_DR_Learner"]
+    fs = lz_f["five_seed_summary"]
     rule = p1["act1_hillstrom_forensic_audit"]["one_line_rule_vs_ml_visits_per_100"]
     criteo = p1["act2_criteo_13_98m_scale"]
     gate = p2["blind_240_anomaly_40_null_eval"]["comparison"]
     checker = p2["verifier_adversarial_audit"]
     config = {r["config"][0]: r for r in p2["agent_ablation_uniform_5way"]}
+    n_tasks = int(p2["agent_ablation_uniform_5way"][0]["n_tasks"])
 
     both_readmes = [
         f"{bias['bias_overstatement_factor']:.1f} times",
@@ -384,11 +458,14 @@ def test_readme_numbers_match_the_saved_results():
     quoted = {
         root / "README.md": both_readmes
         + [
+            f"{fs['Obs_DR_Only']['decile_ece_pp_mean']:.2f} to {fs['Fusion_Affine_Calibrated']['decile_ece_pp_mean']:.2f} points",
+            f"Qini {fs['Fusion_Affine_Calibrated']['qini_mean']:.1f} vs {fs['RCT_5pct_Only']['qini_mean']:.1f}",
             f"{gate['Ungated_Baseline']['overall_precision_pct']:.0f}% to {gate['Statistically_Gated_FDR']['overall_precision_pct']:.0f}%",
             f"{checker['random_pct_accepted_pct']['current']['two_decimals']}%",
             f"{checker['random_pct_accepted_pct']['flat_bag']['two_decimals']}%",
             f"notices {checker['corrupted_real_reports']['noticed_pct']['current']['changed_figure']:.0f}%",
             f"from {config['A']['cost_per_task_usd'] * 100:.1f} to {config['E']['cost_per_task_usd'] * 100:.1f} US cents",
+            f"**{ol['n_success']} of {ol['n_tasks']}** end-to-end",
         ],
         PROJECT_DIR / "README.md": both_readmes
         + [
@@ -397,6 +474,8 @@ def test_readme_numbers_match_the_saved_results():
             f"p = {criteo['paired_bootstrap_qini_best_vs_naive']['p_value_two_sided']:.2f}",
             f"{lz['covariate_balance_audit']['raw_train_n_feats_smd_gt_01']} of {lz['n_features']} features",
             f"overlap weights {lz['covariate_balance_audit']['overlap_train_n_feats_smd_gt_01']}",
+            f"{fs['Obs_DR_Only']['decile_ece_pp_mean']:.2f} → {fs['Fusion_Affine_Calibrated']['decile_ece_pp_mean']:.2f}",
+            f"{fs['Fusion_Affine_Calibrated']['qini_mean']:.1f} → {fs['RCT_5pct_Only']['qini_mean']:.1f}",
         ]
         + [f"({r['qini_min']:.0f}–{r['qini_max']:.0f})" for r in runs["by_model"].values()]
         + [f"{r['top30_per_100']:.3f}" for r in runs["by_model"].values()]
@@ -407,10 +486,18 @@ def test_readme_numbers_match_the_saved_results():
             f"{p2['warehouse']['table_row_counts']['fact_orders']:,} orders",
             f"{gate['Ungated_Baseline']['overall_precision_pct']:.1f}%",
             f"{gate['Statistically_Gated_FDR']['overall_precision_pct']:.1f}%",
+            f"**{ol['n_success']} of {ol['n_tasks']} ({ol['task_success_rate_pct']:.0f}%)**",
+            f"${ol['mean_cost_per_task_usd']:.4f}/task",
         ]
         + [f"{r['precision_pct']}% | {r['recall_over_8pct_pct']}% | {r['clean_weeks_flagged']} of 40" for r in p2["engine_check_by_metric"].values()]
         + [f"{checker['random_pct_accepted_pct'][k]['two_decimals']}%" for k in ("flat_bag", "current")]
-        + [f"| {r['n_success']} of 26 | {r['rc_f1_pct']:.0f}% |" for r in config.values()],
+        + [
+            f"{r['n_success']} of {n_tasks}" for r in config.values()
+        ]
+        + [
+            f"| {r['rc_f1_pct']:.0f}% |" if r['config'][0] not in "DE" else f"| **{r['rc_f1_pct']:.0f}%** |"
+            for r in config.values()
+        ],
     }
     missing = [f"{path.parent.name}/{path.name}: {q!r}" for path, items in quoted.items() for q in items if q not in path.read_text(encoding="utf-8")]
     assert not missing, "\n".join(missing)

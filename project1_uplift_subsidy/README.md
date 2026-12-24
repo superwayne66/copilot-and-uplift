@@ -6,7 +6,7 @@ An uplift model predicts who changes their behavior because of a coupon, not who
 | :--- | :--- | :--- |
 | **Act I** | Hillstrom email experiment, 64,000 users, randomized | A one-line category rule does as well as machine learning (7.81 vs 7.68 extra visits per 100 users, p = 0.44) |
 | **Act II** | Criteo ads, 13,979,592 rows, randomized | Uplift models tie a plain visit model (p = 0.99) |
-| **Act III** | Alibaba Lazada vouchers, 926,669 biased log rows, tested on a randomized trial of 181,669 users | The logs overstate the effect 12.6 times. Correcting for who received vouchers removes most of the error |
+| **Act III** | Alibaba Lazada vouchers, 926,669 biased log rows, tested on a randomized trial of 181,669 users | The logs overstate the effect 12.6 times. Correcting for who received vouchers removes most of the error; grounding on a 5% RCT cuts 10-decile calibration error by 46% (0.91 → 0.49 points) while keeping the log ranking |
 | **Act IV** | Simulated 5 / 10 / 20 RMB coupons with a 10M RMB monthly budget | 16-cell lookup tables earn 92% to 101% of what the uplift model earns |
 
 ## Act I. Hillstrom: check the sample size before the model
@@ -66,6 +66,24 @@ Three more things to know:
 
 ![Act III](outputs/figures/08_lazada_observational_debiasing_rct.png)
 
+### Act IIIb. Grounding biased logs with a 5% randomized holdout (Experimental Grounding)
+
+Even after DR-Learner debiasing on 926,669 logs, unobserved targeting factors and extreme propensity scores (AUC 0.936) leave a residual gap: mean predicted uplift is +0.82 points against +0.36 on the trial, and 10-decile calibration error (ECE) is 0.91 points (top decile predicted +5.91 vs observed +1.32 points). This step tests whether a small permanent randomized holdout—5% of the trial (**9,083 users**) used to calibrate the log-trained model, judged on the remaining 95% (**172,586 untouched users**) across five random seeds—fixes calibration without throwing away the ranking learned from 927k logs (`src/lazada_data_fusion.py`):
+
+| Method (mean of 5 seeds on 95% untouched RCT) | ATE error (points) | 10-decile ECE (points) | Qini (range) | Top-30% DR-OPE / 100 |
+| :--- | :---: | :---: | :---: | :---: |
+| Biased logs only (`Obs_DR_Only`) | 0.46 | 0.91 | **77.4** (69–87) | 0.284 |
+| 5% RCT only (`RCT_5pct_Only`, 9,083 users) | 0.30 | 2.62 | 26.3 (10–46) | 0.186 |
+| Logs + 5% RCT affine recalibration (`Fusion_Affine`) | 0.34 | **0.49** (−46%) | **77.4** (69–87) | 0.284 |
+| Logs + 5% RCT isotonic recalibration (`Fusion_Isotonic`) | 0.34 | 0.52 (−43%) | 66.0 (48–90) | **0.343** |
+| Logs + 5% RCT residual ridge (`Fusion_KPS_Ridge`) | 0.32 | 1.03 | 61.7 (28–90) | 0.239 |
+
+- **Why keep both the logs and the holdout.** Training on the 5% RCT alone loses 66% of Qini (`77.4 → 26.3`, trailing fusion on 5 of 5 seeds by +27 to +76 Qini points) and blows up decile calibration error to 2.62 points. Recalibrating the log-trained DR-Learner on the same 5% holdout preserves 100% of the ranking while cutting 10-decile ECE by 46% (`0.91 → 0.49` points).
+- **Holdout size matters (0% → 10% sweep on a fixed 85% evaluation set).** At 0% anchor (logs only), ATE error is `0.44` points and ECE is `0.88`; at 5% (9,083 users), `0.33` and `0.42`; at 10% (18,167 users), **`0.17`** (−62%) and **`0.38`** (−57%), whereas training on the 10% RCT alone still yields unstable Qini (−39.3).
+- **Finite-sample limit.** A single 9,083-user anchor has an ATE standard error of ~0.38 points (binomial noise at 3.5% conversion), so mean-level error still fluctuates across individual seeds (SD 0.44 points) and 1%–2% anchors are too noisy for two-parameter slope recalibration. In practice, a 5%–10% holdout is the minimum needed to anchor both level and slope reliably.
+
+![Act IIIb](outputs/figures/09_lazada_rct_data_fusion.png)
+
 ## Act IV. Simulated coupons: how much of the gain needs a model?
 
 Public experiments do not contain several coupon values, so this act simulates them on Hillstrom's real users: frequent buyers who redeem coupons they did not need, undecided users who react, and some who react badly. The simulator knows the true profit of every policy.
@@ -94,6 +112,7 @@ A lookup table holds the average spend and redemption rate per segment and coupo
 ```bash
 python -m project1_uplift_subsidy.run_pipeline               # Hillstrom is included; acts without data keep their saved results
 python -m project1_uplift_subsidy.src.lazada_debias          # Act III alone, five seeds
+python -m project1_uplift_subsidy.src.lazada_data_fusion     # Act IIIb alone, five seeds (5% RCT grounding + anchor sweep)
 ```
 
 Criteo and Lazada have to be downloaded; the links are at the top of [`run_pipeline.py`](run_pipeline.py).

@@ -1,0 +1,15 @@
+# Lean dependencies for 1-click Streamlit Community Cloud deployment (no torch/CUDA bloat)
+streamlit>=1.38.0
+pandas>=2.2.0
+pyarrow>=16.0.0
+numpy>=1.26.0
+scipy>=1.13.0
+statsmodels>=0.14.0
+scikit-learn>=1.5.0
+plotly>=5.22.0
+duckdb>=1.1.0
+sqlglot>=25.0.0
+langgraph>=0.2.0
+langchain-core>=0.2.0
+faiss-cpu>=1.8.0
+rank-bm25>=0.2.2

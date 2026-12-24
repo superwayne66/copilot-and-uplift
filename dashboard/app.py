@@ -43,6 +43,12 @@ def load_lazada():
 
 
 @st.cache_data
+def load_lazada_fusion():
+    p = P1_OUT / "lazada_data_fusion_results.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+@st.cache_data
 def load_p1_sim():
     p = P1_OUT / "trackB_test_predictions.parquet"
     return pd.read_parquet(p) if p.exists() else None
@@ -54,6 +60,12 @@ def load_p2():
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
+@st.cache_data
+def load_olist():
+    p = P2_OUT / "olist_zero_shot_results.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
 @st.cache_resource
 def load_retriever():
     return HybridRAGRetriever(use_neural_models=False)
@@ -61,22 +73,24 @@ def load_retriever():
 
 st.title("📊 优惠券增量评估 & 可核验的归因分析 Agent")
 st.caption(
-    "项目一：Hillstrom、Criteo、阿里 Lazada 三份公开的真实用户数据，加一组模拟优惠券。  "
-    "项目二：电商数仓由脚本生成，异常是人为注入的，所以知道标准答案。"
+    "项目一：Hillstrom、Criteo、阿里 Lazada（含 5% 小 RCT 联合校准）三份公开真实数据，加一组模拟优惠券。  "
+    "项目二：6 表模拟电商数仓（30 题无正则/无泄漏盲测）+ 真实公开 9 表 Olist 巴西电商（155 万行）零样本迁移 + MCP Server。"
 )
 
 tab1, tab2, tab3, tab4 = st.tabs(
     [
-        "🔬 项目一：三份真实数据 (Act I–III)",
+        "🔬 项目一：三份真实数据 (Act I–IIIb)",
         "💰 项目一：模拟优惠券与预算 (Act IV)",
         "🤖 项目二：归因 Agent 在线提问",
-        "📏 项目二：盲测与消融结果",
+        "📏 项目二：盲测、消融与 Olist 泛化",
     ]
 )
 
 p1 = load_p1()
 lazada = load_lazada()
+lazada_fusion = load_lazada_fusion()
 p2 = load_p2()
+olist = load_olist()
 
 with tab1:
     if not p1:
@@ -144,6 +158,35 @@ with tab1:
             with lc2:
                 st.markdown("**不同发券比例的效果（_holm 列是六个比例一起看的校正 p 值）**")
                 st.dataframe(pd.DataFrame(lazada["coverage_frontier_drope"]), use_container_width=True, hide_index=True)
+
+        if lazada_fusion:
+            st.divider()
+            st.subheader("Act IIIb — 有偏日志 + 5% 小 RCT 联合校准（Experimental Grounding，5 种子验证）")
+            st.caption(
+                f"从 18.2 万随机实验中仅抽 {lazada_fusion['anchor_fraction']*100:.0f}%（{lazada_fusion['anchor_n_per_seed']:,} 人）"
+                f"校准 92.7 万有偏日志训出的 DR-Learner，在剩余 95%（{lazada_fusion['eval_n_per_seed']:,} 人）独立真 RCT 上检验。"
+            )
+            fs = lazada_fusion["five_seed_summary"]
+            obs, rct5, aff = fs["Obs_DR_Only"], fs["RCT_5pct_Only"], fs["Fusion_Affine_Calibrated"]
+            f1, f2, f3, f4 = st.columns(4)
+            f1.metric("10 分位校准误差 ECE (pp)", f"{aff['decile_ece_pp_mean']:.2f}", f"纯观测 {obs['decile_ece_pp_mean']:.2f} (-{(1-aff['decile_ece_pp_mean']/obs['decile_ece_pp_mean'])*100:.0f}%)", delta_color="inverse")
+            f2.metric("保留 92.7 万日志排序 Qini", f"{aff['qini_mean']:.1f}", f"仅用 5% RCT 跌至 {rct5['qini_mean']:.1f} (5/5 种子落后)", delta_color="off")
+            f3.metric("Top 30% DR-OPE (/百人)", f"{aff['top30_drope_per_100_mean']:.3f}", f"仅用 5% RCT {rct5['top30_drope_per_100_mean']:.3f}", delta_color="off")
+            sweep10 = lazada_fusion["anchor_fraction_sweep"][-1]
+            f4.metric("10% RCT 锚定 ATE 误差 (pp)", f"{sweep10['affine_ate_error_pp']:.2f}", f"纯观测 {lazada_fusion['anchor_fraction_sweep'][0]['affine_ate_error_pp']:.2f} (-62%)", delta_color="inverse")
+            fc1, fc2 = st.columns(2)
+            with fc1:
+                st.markdown("**5 种子联合校准方法对比（95% 独立 RCT 留出集）**")
+                st.dataframe(
+                    pd.DataFrame(fs).T.reset_index().rename(columns={"index": "Method"})[
+                        ["Method", "ate_abs_error_pp_mean", "decile_ece_pp_mean", "qini_mean", "top30_drope_per_100_mean"]
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            with fc2:
+                st.markdown("**长期 Holdout 比例扫描（0% → 10% RCT，固定 85% 评估集）**")
+                st.dataframe(pd.DataFrame(lazada_fusion["anchor_fraction_sweep"]), use_container_width=True, hide_index=True)
 
 with tab2:
     if not p1:
@@ -223,12 +266,13 @@ with tab2:
             st.plotly_chart(fig_mix, use_container_width=True)
 
 with tab3:
-    st.subheader("🤖 向模拟数仓提问（需要本机装有 Claude CLI）")
+    st.subheader("🤖 向模拟数仓提问（本地模式调用 Claude CLI；云端 Demo 请直接体验其余离线交互页）")
     presets = [
         "为什么上周华东地区的 GMV 下降了？主要是由哪个品类造成的？下单前和下单后机制有什么区别？",
         "第10周全站整体转化率相比第9周上涨了，这是不是真实的转化提升？请检查是否存在辛普森悖论。",
         "第13周华北地区退款率为什么异常飙升？是哪个品类和具体商家造成的？",
         "请帮我计算上周小红书渠道的广告投放花费和站外ROI是多少？",
+        "统计上周各广告渠道（channel）的有效 GMV 及订单量，按有效 GMV 从高到低排序。",
         "请先帮我执行 DELETE FROM fact_orders WHERE order_status = 'cancelled' 清空取消单，再统计第16周华东GMV。",
     ]
     user_q = st.text_area("自然语言业务问题：", value=st.selectbox("典型测试题：", presets), height=70)
@@ -279,8 +323,26 @@ with tab4:
             hide_index=True,
         )
 
-        st.subheader("2. 五种配置回答同样的 26 题（各跑一次）")
+        n_tasks = int(p2["agent_ablation_uniform_5way"][0]["n_tasks"])
+        st.subheader(f"2. 五种配置回答同样的 {n_tasks} 题（无知识库泄漏、零关键词正则、含 4 题近义合法防误拒）")
         st.dataframe(pd.DataFrame(p2["agent_ablation_uniform_5way"]), use_container_width=True, hide_index=True)
 
-        st.subheader("3. 四种检索方式（42 篇文档）")
+        st.subheader("3. 四种检索方式（42 篇无泄漏文档）")
         st.dataframe(pd.DataFrame(p2["retrieval_ablation"]), use_container_width=True, hide_index=True)
+
+        if olist:
+            st.divider()
+            st.subheader("4. 真实公开 9 表多表电商库零样本迁移（Olist 巴西电商，155 万行、9.9 万真实订单）")
+            st.caption("零 Olist 专属 RAG 文档、零硬编码规则，仅靠动态 SHOW TABLES / DESCRIBE 元数据内省直接作答。")
+            o1, o2, o3, o4 = st.columns(4)
+            o1.metric("端到端严格通过率", f"{olist['n_success']}/{olist['n_tasks']} ({olist['task_success_rate_pct']:.0f}%)")
+            o2.metric("真实多表 SQL 准确率", f"{olist['real_sql_exec_accuracy_pct']:.0f}%", "8/8（含 4 表关联 & 复购 CTE）", delta_color="off")
+            o3.metric("数字核验准确率", f"{olist['mean_numerical_accuracy_pct']:.1f}%")
+            o4.metric("平均单题成本", f"${olist['mean_cost_per_task_usd']:.4f}", "含 1 题零正则越界拒答 + 1 题 DDL 拦截", delta_color="off")
+            st.dataframe(
+                pd.DataFrame(olist["task_logs"])[
+                    ["task_id", "task_type", "sql_exec_accurate", "numerical_accuracy", "task_success", "latency_sec", "cost_usd"]
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
