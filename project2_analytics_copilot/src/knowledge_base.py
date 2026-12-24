@@ -1,8 +1,8 @@
-"""Leak-Free Enterprise Metric Glossary, Multi-Domain Governance Knowledge Base & Generic SQL Patterns.
-Design rigor:
-  1. ZERO benchmark data leakage: NO SQL pattern contains benchmark week numbers or target regions.
-  2. Realistic enterprise corpus (42 structured documents across Metrics, Schemas, Governance,
-     Temporal Causality, Scope Boundaries, and Domain SOPs) so RAG retrieval is genuinely required.
+"""The 42 documents the agent retrieves from: metric definitions, table schemas, governance rules, SQL patterns, SOPs.
+
+No document contains a benchmark week, region or slice. Some SOPs describe the same kind of problem as a planted
+anomaly (for example livestream sales lowering order value), and GOV_SCOPE_BOUNDARY names the topics of the
+unanswerable and near-miss questions. See "Limits" in the README.
 """
 from __future__ import annotations
 
@@ -226,7 +226,7 @@ def get_knowledge_documents() -> List[KnowledgeDoc]:
             ),
             tags=["dim_campaigns", "schema", "活动", "budget_rmb"],
         ),
-        # ---- 3. GENERIC LEAK-FREE SQL PATTERNS (ZERO benchmark weeks/regions!) ----
+        # ---- 3. Generic SQL patterns (no benchmark weeks or regions) ----
         KnowledgeDoc(
             doc_id="SQL_TEMPLATE_WOW_GENERIC",
             doc_type="sql_pattern",

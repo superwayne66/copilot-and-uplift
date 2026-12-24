@@ -23,7 +23,6 @@ import numpy as np
 import pandas as pd
 
 from .agent import ABLATION_CONFIGS, AnalyticsCopilotAgent
-from .knowledge_base import get_knowledge_documents
 from .llm_client import LLMClient
 from .retriever import HybridRAGRetriever
 from .verifier import ATTRIBUTION_SECTIONS
@@ -203,17 +202,6 @@ def write_run_evidence(evidence: Dict[str, Dict[str, Any]], path: Path) -> None:
         lines = [f"{json.dumps(t)}: {json.dumps(ev, ensure_ascii=False, default=str)}" for t, ev in by_task.items()]
         configs.append(f"{json.dumps(config)}: {{\n" + ",\n".join(lines) + "\n}")
     path.write_text("{\n" + ",\n".join(configs) + "\n}\n", encoding="utf-8")
-
-
-def evidence_pool(log: Dict[str, Any], saved: Dict[str, Any]) -> Dict[str, Any]:
-    """Rebuild the pool agent._node_verify used, from a task log and its entry in outputs/run_evidence.json."""
-    docs = {d.doc_id: d.content for d in get_knowledge_documents()}
-    return {
-        "sql_rows": saved["sql_rows"],
-        "attribution": saved["attribution"] or None,
-        "sql": log["sql_executed"],
-        "context": "\n".join(docs[i] for i in saved["retrieved_doc_ids"] if i in docs),
-    }
 
 
 def score_answer(

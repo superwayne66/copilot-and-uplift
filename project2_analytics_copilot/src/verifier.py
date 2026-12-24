@@ -10,6 +10,7 @@ A number in the report passes only if some number the agent actually saw support
 Evidence = executed SQL rows + every attribution section shown to the LLM + thresholds written in the SQL
 (e.g. `shipping_delay_hours > 48`) or in the retrieved SOPs + plain differences between comparable SQL cells.
 
+Skipped: week numbers, list numbers, names with digits, and whole numbers up to 20 without a unit ("3 reasons").
 Not covered: a correct number attached to the wrong slice (e.g. South China's figure quoted for East China),
 and conclusions that no number supports.
 """
@@ -17,9 +18,11 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import combinations
-from typing import Dict, FrozenSet, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
+
+from .knowledge_base import get_knowledge_documents
 
 # Attribution sections included in the prompt's evidence JSON (see agent._node_report).
 ATTRIBUTION_SECTIONS = (
@@ -40,6 +43,7 @@ class Evidence:
     unit: str  # percent | currency | count | duration | stat
     metrics: FrozenSet[str] = frozenset()  # empty when the source name does not say
     direction: int = 0  # +1 / -1 for a signed change, 0 for a level or an unsigned difference
+    source: str = field(default="", compare=False)  # where it came from, shown to the reader by annotate()
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,8 @@ class Claim:
     direction: int = 0
     metric: Optional[str] = None
     scale: float = 1.0  # 10,000 for figures written in 万
+    start: int = field(default=0, compare=False)  # position in the report
+    end: int = field(default=0, compare=False)
 
 
 # ---------------------------------------------------------------- evidence side
@@ -124,15 +130,15 @@ def _attribution_evidence(attribution: Dict[str, object]) -> List[Evidence]:
             v, parts = float(obj), path.split("/")
             leaf, parent = parts[-1], parts[-2] if len(parts) > 1 else ""
             if "shapley" in path:
-                out.append(Evidence(v, "currency", _metrics_of(leaf), _sign(v)))
+                out.append(Evidence(v, "currency", _metrics_of(leaf), _sign(v), path))
                 return
             unit, _ = _unit_of(leaf, v)
             if parent in factor_unit and leaf in ("base", "curr"):
                 unit = factor_unit[parent]
                 if parent == "User_CVR":
-                    out.append(Evidence(v, "stat", frozenset({"cvr"})))
+                    out.append(Evidence(v, "stat", frozenset({"cvr"}), 0, path))
                     v *= 100.0
-            out.append(Evidence(v, unit, _metrics_of(path), _sign(v) if _is_change(leaf) else 0))
+            out.append(Evidence(v, unit, _metrics_of(path), _sign(v) if _is_change(leaf) else 0, path))
 
     for name in ATTRIBUTION_SECTIONS:
         walk(attribution.get(name) or {}, name)
@@ -158,15 +164,15 @@ def _period_rank(col: str) -> Optional[int]:
 def _sql_evidence(rows: List[Dict[str, object]]) -> List[Evidence]:
     out: List[Evidence] = []
 
-    def add(v: float, col: str, direction: int = 0) -> None:
+    def add(v: float, col: str, direction: int = 0, how: str = "sql") -> None:
         unit, known = _unit_of(col, v)
-        metrics = _metrics_of(col)
-        out.append(Evidence(v, unit, metrics, direction))
+        metrics, source = _metrics_of(col), f"{how}/{col}"
+        out.append(Evidence(v, unit, metrics, direction, source))
         if 0.0 < abs(v) <= 1.0 and (unit == "percent" or not known):  # a rate stored as a fraction
-            out.append(Evidence(v * 100.0, "percent", metrics, direction))
-            out.append(Evidence(v, "stat", metrics, direction))
+            out.append(Evidence(v * 100.0, "percent", metrics, direction, source))
+            out.append(Evidence(v, "stat", metrics, direction, source))
         elif not known and not float(v).is_integer() and abs(v) <= 100.0:  # unlabelled % column
-            out.append(Evidence(v, "percent", metrics, direction))
+            out.append(Evidence(v, "percent", metrics, direction, source))
 
     numeric_cols = [c for c in (rows[0].keys() if rows else []) if any(_is_number(r.get(c)) for r in rows)]
     week_col = next((c for c in numeric_cols if str(c).lower() in _WEEK_COLS), None)
@@ -189,7 +195,7 @@ def _sql_evidence(rows: List[Dict[str, object]]) -> List[Evidence]:
             for c in data_cols:
                 if _is_number(x.get(c)) and _is_number(y.get(c)):
                     d = float(y[c]) - float(x[c])
-                    add(d, str(c), _sign(d) if wx != wy else 0)
+                    add(d, str(c), _sign(d) if wx != wy else 0, "sql_difference")
     # ... and the same measure in two periods within a row (signed, plus its % change).
     pairs: Dict[str, List[str]] = {}
     for c in data_cols:
@@ -202,11 +208,22 @@ def _sql_evidence(rows: List[Dict[str, object]]) -> List[Evidence]:
         for r in rows:
             if _is_number(r.get(old)) and _is_number(r.get(new)):
                 a, b = float(r[old]), float(r[new])
-                add(b - a, old, _sign(b - a))
+                add(b - a, old, _sign(b - a), "sql_difference")
                 if a:
                     pct = (b - a) / abs(a) * 100.0
-                    out.append(Evidence(pct, "percent", _metrics_of(old), _sign(pct)))
+                    out.append(Evidence(pct, "percent", _metrics_of(old), _sign(pct), f"sql_difference/{old}"))
     return out
+
+
+def evidence_pool(log: Dict[str, Any], saved: Dict[str, Any]) -> Dict[str, Any]:
+    """Rebuild the pool agent._node_verify used, from a task log and its entry in outputs/run_evidence.json."""
+    docs = {d.doc_id: d.content for d in get_knowledge_documents()}
+    return {
+        "sql_rows": saved["sql_rows"],
+        "attribution": saved["attribution"] or None,
+        "sql": log["sql_executed"],
+        "context": "\n".join(docs[i] for i in saved["retrieved_doc_ids"] if i in docs),
+    }
 
 
 def collect_evidence(evidence_pool: Dict[str, object]) -> List[Evidence]:
@@ -214,9 +231,9 @@ def collect_evidence(evidence_pool: Dict[str, object]) -> List[Evidence]:
     if evidence_pool.get("attribution"):
         ev += _attribution_evidence(evidence_pool["attribution"])  # type: ignore[arg-type]
     for num in re.findall(r"[<>]=?\s*(\d+(?:\.\d+)?)", str(evidence_pool.get("sql") or "")):
-        ev += [Evidence(float(num), u) for u in ("stat", "duration", "count", "currency")]
+        ev += [Evidence(float(num), u, source="sql_threshold") for u in ("stat", "duration", "count", "currency")]
     for c in extract_claims(str(evidence_pool.get("context") or "")):  # e.g. an SOP's 30% red-card threshold
-        ev.append(Evidence(c.value * c.scale, c.unit))
+        ev.append(Evidence(c.value * c.scale, c.unit, source="document"))
     return ev
 
 
@@ -244,17 +261,27 @@ _JOINER = re.compile(r"\s*(?:[/、~～–—\-]|至|到|和|与)\s*")  # "1.13/1
 
 
 def _clean(text: str) -> str:
-    """Drop digits that are names, dates or list markers rather than findings."""
-    t = re.sub(r"```.*?```", " ", text or "", flags=re.DOTALL)  # structured root-cause block
-    t = re.sub(r"[*`]|~~", "", t)
-    t = re.sub(r"每\s*100\s*元([^。；\n]{0,30}?\d+(?:\.\d+)?)\s*元", r"\1%", t)  # "每100元让利16.56元" is 16.56%
-    t = re.sub(r"\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b", " ", t)
-    t = re.sub(r"第\s*\d+\s*周|week_num\s*=\s*\d+|\bW\d{1,2}\b", " ", t, flags=re.IGNORECASE)
-    t = re.sub(r"(?m)^\s*(?:#+|\d+[\.、\)])\s+", " ", t)
-    t = re.sub(r"\b[A-Za-z_][A-Za-z0-9_]*\d[A-Za-z0-9_]*\b", " ", t)  # delay_rate_48h, M_3C_04
-    t = re.sub(r"\[\d+\]|LIMIT\s+\d+|数码3C|3C", " ", t, flags=re.IGNORECASE)
-    t = re.sub(r"(?:(?<![此以之目当])前|\bTop)\s*\d+(?![\d.%％])\s*(?:行|名|个|位)?", " ", t, flags=re.IGNORECASE)  # 前 30 行, Top 3
-    return re.sub(r"每\s*\d+(?![\d.%％])\s*(?:个|元|单|人|次)?", " ", t)  # 每 100 个会话
+    """Blank out digits that are names, dates or list markers rather than findings. Positions stay the same."""
+    blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))  # noqa: E731
+    t = text or ""
+    # "每100元让利16.56元" is 16.56%
+    t = re.sub(
+        r"每\s*100\s*元([^。；\n]{0,30}?\d+(?:\.\d+)?)(\s*元)",
+        lambda m: " " * (m.start(1) - m.start()) + m.group(1) + "%".ljust(len(m.group(2))),
+        re.sub(r"[*`]|~~", blank, re.sub(r"```.*?```", blank, t, flags=re.DOTALL)),  # structured root-cause block
+    )
+    for pattern, flags in (
+        (r"\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b", 0),
+        (r"第\s*\d+\s*周|week_num\s*=\s*\d+|\bW\d{1,2}\b", re.IGNORECASE),
+        (r"^\s*(?:#+|\d+[\.、\)])\s+", re.MULTILINE),
+        # delay_rate_48h, M_3C_04, 智能家电_SKU_19 (\b would not split 电_SKU, because 电 counts as a letter)
+        (r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*\d[A-Za-z0-9_]*(?![A-Za-z0-9_])", 0),
+        (r"\[\d+\]|LIMIT\s+\d+|数码3C|3C", re.IGNORECASE),
+        (r"(?:(?<![此以之目当])前|\bTop)\s*\d+(?![\d.%％])\s*(?:行|名|个|位)?", re.IGNORECASE),  # 前 30 行, Top 3
+        (r"每\s*\d+(?![\d.%％])\s*(?:个|元|单|人|次)?", 0),  # 每 100 个会话
+    ):
+        t = re.sub(pattern, blank, t, flags=flags)
+    return t
 
 
 def _metric_before(clause: str) -> Optional[str]:
@@ -269,6 +296,7 @@ def _metric_before(clause: str) -> Optional[str]:
 
 def extract_claims(report_text: str) -> List[Claim]:
     text = _clean(report_text)
+    given_as_percent = set(re.findall(r"(\d+\.\d+)\s*[%％]", text))
     claims: List[Claim] = []
     clause_start, prev_end = 0, 0
     ends = [m.end() for m in _CLAUSE_END.finditer(text)]
@@ -305,6 +333,8 @@ def extract_claims(report_text: str) -> List[Claim]:
             unit = "duration"
         elif unit_txt in ("单", "笔", "人", "次"):
             unit = "count"
+        elif num.lstrip("+-") in given_as_percent:
+            unit = "percent"  # "8.11%", repeated further down as "late_rate_pct = 8.11"
         else:
             unit = "stat"
 
@@ -329,6 +359,8 @@ def extract_claims(report_text: str) -> List[Claim]:
                 direction=direction,
                 metric=_metric_before(text[clause_start: m.start()]),
                 scale=10000.0 if "万" in unit_txt else 1.0,
+                start=m.start("cur") if m.group("cur") else m.start("num"),
+                end=m.end("unit") if m.group("unit") else m.end("num"),
             )
         )
     return claims
@@ -354,20 +386,25 @@ def _unit_ok(c: Claim, e: Evidence) -> bool:
     return False
 
 
-def check_claim(c: Claim, evidence: List[Evidence]) -> Optional[str]:
-    """None if supported, else the reason: 'no_evidence' | 'wrong_direction' | 'wrong_metric'."""
+def match_claim(c: Claim, evidence: List[Evidence]) -> Tuple[Optional[str], Optional[Evidence]]:
+    """(None, supporting evidence), or (reason, closest evidence): 'no_evidence' | 'wrong_direction' | 'wrong_metric'."""
     target, tol = abs(c.value) * c.scale, _tolerance(c)
     hits = [e for e in evidence if _unit_ok(c, e) and abs(abs(e.value) - target) <= tol]
     if not hits:
-        return "no_evidence"
+        return "no_evidence", None
     if c.metric and c.unit != "stat" and any(c.metric in e.metrics and e.unit == c.unit for e in evidence):
         same = [e for e in hits if not e.metrics or c.metric in e.metrics]
         if not same:
-            return "wrong_metric"
+            return "wrong_metric", hits[0]
         hits = same
     if c.direction and all(e.direction == -c.direction for e in hits):
-        return "wrong_direction"
-    return None
+        return "wrong_direction", hits[0]
+    return None, min(hits, key=lambda e: (bool(c.metric) and c.metric not in e.metrics, e.direction != c.direction, abs(abs(e.value) - target)))
+
+
+def check_claim(c: Claim, evidence: List[Evidence]) -> Optional[str]:
+    """None if supported, else the reason."""
+    return match_claim(c, evidence)[0]
 
 
 _REASON_CN = {"no_evidence": "证据中没有这个数", "wrong_direction": "涨跌方向与证据相反", "wrong_metric": "这个数属于别的指标"}
@@ -388,6 +425,23 @@ def verify_numerical_accuracy(report_text: str, evidence_pool: Dict[str, object]
         "unverified_details": [f"{c.raw}（{_REASON_CN[why]}）" for c, why in flagged[:10]],
         "evidence_bucket_sizes": sizes,
     }
+
+
+def annotate(report_text: str, evidence_pool: Dict[str, object]) -> List[Dict[str, object]]:
+    """Every checked number with its position in the report, the verdict and the evidence behind it."""
+    evidence, out = collect_evidence(evidence_pool), []
+    for c in extract_claims(report_text):
+        why, hit = match_claim(c, evidence)
+        out.append({
+            "start": c.start,
+            "end": c.end,
+            "text": report_text[c.start: c.end],
+            "ok": why is None,
+            "reason": _REASON_CN[why] if why else "",
+            "evidence_value": hit.value if hit else None,
+            "evidence_source": hit.source if hit else "",
+        })  # fmt: skip
+    return out
 
 
 def evaluate_faithfulness(

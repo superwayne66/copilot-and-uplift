@@ -31,12 +31,12 @@ from project2_analytics_copilot.src.blind_eval import (
 )
 from project2_analytics_copilot.src.evaluator import (
     evaluate_config_on_benchmark,
-    evidence_pool,
     run_retrieval_ablation,
     write_run_evidence,
 )
 from project2_analytics_copilot.src.llm_client import LLMClient
 from project2_analytics_copilot.src.retriever import HybridRAGRetriever
+from project2_analytics_copilot.src.verifier import evidence_pool
 from project2_analytics_copilot.src.warehouse_builder import (
     DB_PATH,
     PROJECT2_DIR,
@@ -159,23 +159,31 @@ def plot_verifier_and_retrieval(ver_audit: dict, ret_df: pd.DataFrame, figures_d
     ax.set_axisbelow(True)
 
     xr = np.arange(len(ret_df)); wr = 0.34
-    br1 = axes[1].bar(xr - wr / 2, ret_df["recall_at_5_pct"], width=wr, color="#2563EB", label="Recall@5 (%)")
-    br2 = axes[1].bar(xr + wr / 2, ret_df["mrr_at_5"] * 100.0, width=wr, color="#0D9488", label="MRR@5 (×100)")
+    names = {
+        "BM25_Sparse_Only": "Keywords (BM25)",
+        "Dense_FAISS_BGE": "Embeddings (BGE)",
+        "Hybrid_RRF_NoRerank": "Both, fused",
+        "Hybrid_RRF_Plus_BGE_Rerank": "Both, fused,\nthen reranked",
+    }
+    br1 = axes[1].bar(xr - wr / 2 - 0.02, ret_df["recall_at_5_pct"], width=wr, color="#2563EB", label="Share of the relevant documents in the top 5 (Recall@5, %)")
+    br2 = axes[1].bar(xr + wr / 2 + 0.02, ret_df["mrr_at_5"] * 100.0, width=wr, color="#D97706", label="How high the first relevant document ranks (MRR@5 × 100)")
     for bars in [br1, br2]:
         for bar in bars:
             h = bar.get_height()
             axes[1].text(bar.get_x() + bar.get_width() / 2, h + 1.2, f"{h:.1f}", ha="center", fontsize=8.3)
-    axes[1].set_xticks(xr); axes[1].set_xticklabels(ret_df["retriever_config"], fontsize=8.0, rotation=10)
-    axes[1].set_ylim(0, 115); axes[1].set_ylabel("Score")
-    axes[1].set_title("Leak-Free 42-Doc KB Retrieval Ablation\n(BM25 vs Dense BGE vs Hybrid RRF vs Hybrid + BGE Rerank)", fontsize=10.2, fontweight="bold")
-    axes[1].legend(frameon=False)
+    axes[1].set_xticks(xr); axes[1].set_xticklabels([names.get(c, c) for c in ret_df["retriever_config"]], fontsize=9)
+    axes[1].set_ylim(0, 100)
+    axes[1].set_title(f"Finding the right documents ({int(ret_df['n_queries'].iloc[0])} questions, 42 documents)", fontsize=10.8, fontweight="bold", loc="left", pad=40)
+    axes[1].legend(frameon=False, fontsize=8.6, loc="lower left", bbox_to_anchor=(0, 1.0), borderaxespad=0.2)
+    axes[1].grid(axis="y", alpha=0.22)
+    axes[1].set_axisbelow(True)
     plt.tight_layout()
     fig.savefig(figures_dir / "02_verifier_adversarial_and_retrieval.png", bbox_inches="tight")
     plt.close(fig)
 
 
 def plot_ablation(ab_df: pd.DataFrame, figures_dir: Path) -> None:
-    """Figure 3. Five configurations on the same 26 questions: correct answers, cost and model time."""
+    """Figure 3. Five configurations on the same questions: correct answers, cost and model time."""
     names = {
         "A_baseline": "A  table schema only",
         "B_hybrid_rag": "B  + retrieval",
@@ -286,9 +294,9 @@ def main(strong_model: str = "sonnet", fast_model: str = "haiku", use_neural_rag
     print(f"      Random percentages accepted: {ver_audit['random_pct_accepted_pct']}")
     print(f"      Statements accepted:         {ver_audit['statements_accepted']}")
 
-    # 4. Leak-Free 42-Doc Knowledge Base Retrieval Ablation (with Chinese-native BGE Reranker!)
+    # 4. Retrieval on the 42 documents, four ways
     tasks = json.loads((PROJECT2_DIR / "eval" / "benchmark_tasks.json").read_text(encoding="utf-8"))
-    print("[4/6] Initializing Hybrid RAG (BGE + BM25 + BGE-Reranker-Base) on 42 leak-free docs...")
+    print("[4/6] Initializing Hybrid RAG (BGE + BM25 + BGE-Reranker-Base) on 42 docs...")
     retriever = HybridRAGRetriever(use_neural_models=use_neural_rag)
     print(f"      Retriever backend: {retriever.backend_mode}")
     ret_ab = run_retrieval_ablation(retriever, tasks, k=5)

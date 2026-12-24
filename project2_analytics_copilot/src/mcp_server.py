@@ -186,8 +186,10 @@ def handle_mcp_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     method = msg.get("method", "")
     params = msg.get("params") or {}
 
-    if method == "notifications/initialized":
-        return None
+    if method.startswith("notifications/"):
+        return None  # notifications never get a reply
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "initialize":
         return {
             "jsonrpc": "2.0",

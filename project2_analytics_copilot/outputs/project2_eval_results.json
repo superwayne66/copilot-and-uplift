@@ -219,7 +219,7 @@
           "reversed_direction": "0/31"
         },
         "current": {
-          "changed_figure": "350/364",
+          "changed_figure": "352/364",
           "reversed_direction": "28/31"
         }
       },
@@ -229,7 +229,7 @@
           "reversed_direction": 0.0
         },
         "current": {
-          "changed_figure": 96.2,
+          "changed_figure": 96.7,
           "reversed_direction": 90.3
         }
       }
@@ -266,7 +266,7 @@
     {
       "config": "A_baseline",
       "n_tasks": 30,
-      "n_success": 22,
+      "n_success": 23,
       "sql_execution_accuracy_pct": 77.78,
       "business_metric_accuracy_pct": 75.0,
       "rc_precision_pct": 72.22,
@@ -275,19 +275,19 @@
       "abstention_accuracy_pct": 100.0,
       "false_refusal_rate_pct": 0.0,
       "near_miss_valid_pass": "4/4",
-      "numerical_accuracy_pct": 98.36,
-      "faithfulness_pct": 89.9,
-      "task_success_rate_pct": 73.33,
+      "numerical_accuracy_pct": 99.47,
+      "faithfulness_pct": 90.73,
+      "task_success_rate_pct": 76.67,
       "sql_retries_triggered": 0,
       "p95_latency_sec": 19.46,
       "cost_per_task_usd": 0.02122,
-      "cost_per_successful_task_usd": 0.02893,
+      "cost_per_successful_task_usd": 0.02768,
       "total_eval_cost_usd": 0.63653
     },
     {
       "config": "B_hybrid_rag",
       "n_tasks": 30,
-      "n_success": 27,
+      "n_success": 28,
       "sql_execution_accuracy_pct": 100.0,
       "business_metric_accuracy_pct": 100.0,
       "rc_precision_pct": 61.11,
@@ -295,14 +295,14 @@
       "rc_f1_pct": 63.33,
       "abstention_accuracy_pct": 100.0,
       "false_refusal_rate_pct": 0.0,
-      "near_miss_valid_pass": "3/4",
-      "numerical_accuracy_pct": 99.17,
-      "faithfulness_pct": 90.51,
-      "task_success_rate_pct": 90.0,
+      "near_miss_valid_pass": "4/4",
+      "numerical_accuracy_pct": 100.0,
+      "faithfulness_pct": 91.14,
+      "task_success_rate_pct": 93.33,
       "sql_retries_triggered": 0,
       "p95_latency_sec": 17.38,
       "cost_per_task_usd": 0.02022,
-      "cost_per_successful_task_usd": 0.02247,
+      "cost_per_successful_task_usd": 0.02167,
       "total_eval_cost_usd": 0.6067
     },
     {
@@ -350,7 +350,7 @@
     {
       "config": "E_routed_parallel_agent",
       "n_tasks": 30,
-      "n_success": 29,
+      "n_success": 30,
       "sql_execution_accuracy_pct": 100.0,
       "business_metric_accuracy_pct": 100.0,
       "rc_precision_pct": 100.0,
@@ -359,13 +359,13 @@
       "abstention_accuracy_pct": 100.0,
       "false_refusal_rate_pct": 0.0,
       "near_miss_valid_pass": "4/4",
-      "numerical_accuracy_pct": 98.33,
-      "faithfulness_pct": 90.42,
-      "task_success_rate_pct": 96.67,
+      "numerical_accuracy_pct": 100.0,
+      "faithfulness_pct": 91.67,
+      "task_success_rate_pct": 100.0,
       "sql_retries_triggered": 1,
       "p95_latency_sec": 9.96,
       "cost_per_task_usd": 0.00807,
-      "cost_per_successful_task_usd": 0.00835,
+      "cost_per_successful_task_usd": 0.00807,
       "total_eval_cost_usd": 0.24215
     }
   ],
@@ -443,13 +443,11 @@
         "rc_precision": null,
         "rc_recall": null,
         "rc_f1": null,
-        "numerical_accuracy": 0.6667,
-        "faithfulness": 0.5,
-        "unverified_numbers": [
-          "26.55（证据中没有这个数）"
-        ],
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.75,
+        "unverified_numbers": [],
         "sql_exec_accurate": true,
-        "task_success": false,
+        "task_success": true,
         "abstain_accurate": null,
         "false_refusal": false,
         "predicted_root_causes": [],
@@ -2240,13 +2238,11 @@
         "rc_precision": null,
         "rc_recall": null,
         "rc_f1": null,
-        "numerical_accuracy": 0.75,
-        "faithfulness": 0.8125,
-        "unverified_numbers": [
-          "19 单（证据中没有这个数）"
-        ],
+        "numerical_accuracy": 1.0,
+        "faithfulness": 1.0,
+        "unverified_numbers": [],
         "sql_exec_accurate": true,
-        "task_success": false,
+        "task_success": true,
         "abstain_accurate": null,
         "false_refusal": false,
         "predicted_root_causes": [],
@@ -4382,13 +4378,11 @@
         "rc_precision": null,
         "rc_recall": null,
         "rc_f1": null,
-        "numerical_accuracy": 0.5,
-        "faithfulness": 0.375,
-        "unverified_numbers": [
-          "26.18（证据中没有这个数）"
-        ],
+        "numerical_accuracy": 1.0,
+        "faithfulness": 0.75,
+        "unverified_numbers": [],
         "sql_exec_accurate": true,
-        "task_success": false,
+        "task_success": true,
         "abstain_accurate": null,
         "false_refusal": false,
         "predicted_root_causes": [],

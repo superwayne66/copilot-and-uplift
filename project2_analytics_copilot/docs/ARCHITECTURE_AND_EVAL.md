@@ -54,7 +54,7 @@ flowchart TD
     Q["Natural Language Query"] --> INT["1. Intent & Out-of-Scope / Security Guard"]
     INT -->|DDL/DML Injection| SEC["Immediate Security Refusal"]
     INT -->|Missing External Data| OOS["Calibrated Data-Boundary Abstention"]
-    INT -->|Valid Query| RAG["2. Leak-Free 42-Doc Hybrid RAG (FAISS BGE + BM25 RRF + BGE Reranker)"]
+    INT -->|Valid Query| RAG["2. Hybrid RAG on 42 documents (FAISS BGE + BM25 RRF + BGE Reranker)"]
     RAG --> FAN["3. Decoupled Parallel Stage"]
     FAN --> SQL["3a. Concise Verification SQL (Haiku in Config E) + sqlglot AST + Empty-Result Escalation (Sonnet)"]
     FAN --> ATTR["3b. Statistically Gated & Residualized Attribution Engine (DuckDB Read-Only)"]
@@ -66,12 +66,13 @@ flowchart TD
     VER -->|Verified| OUT["6. Final Decision Output"]
 ```
 
-- **Dynamic Schema Routing & Zero-Regex Abstention**: `parse_intent` introspects the live DuckDB warehouse (`SHOW TABLES`, `DESCRIBE`, `MAX(week_num)`, `DISTINCT region`) rather than hardcoding week constants or out-of-scope keyword regexes. Boundary abstention is decided by the LLM against the actual live tables and columns, achieving `100%` out-of-scope abstention and `0%` false refusals across 4 near-miss valid questions.
-- **SQL Safety & Semantic Self-Correction**: `sqlglot` AST traversal rejects all mutating expressions and multi-statement injections before read-only DuckDB execution. Additionally, a semantic empty/all-NULL guard detects hallucinated enum filters and escalates automatically to the strong model (`repair_sql`), verified live in `E_routed_parallel_agent` (`sql_retries_triggered = 1` on `MET_07_SESSION_CVR_MINI`, recovered to `100%` accuracy).
-- **Evaluation Protocol (`src/evaluator.py`)**: all five configurations are scored by one rubric on 30 questions (8 metric definitions, 6 multi-table SQL, 6 attribution, 4 unanswerable, 4 near-miss valid anti-false-refusal, 2 destructive) after removing the leaked `SOP_GEO_01` hint document.
+- **Routing (`parse_intent`)**: the latest week and the regions come from the live DuckDB warehouse. Whether a question can be answered is decided by the LLM against the live tables and columns. On the benchmark it declines the 4 unanswerable questions and answers the 4 near-miss ones in every configuration.
+- **SQL Safety & Semantic Self-Correction**: `sqlglot` AST traversal rejects all mutating expressions and multi-statement injections before read-only DuckDB execution. `enable_external_access=false` stops a `SELECT` from opening files or URLs, which read-only mode alone allows (`read_text('/any/file')`). Additionally, a semantic empty/all-NULL guard detects hallucinated enum filters and escalates automatically to the strong model (`repair_sql`), verified live in `E_routed_parallel_agent` (`sql_retries_triggered = 1` on `MET_07_SESSION_CVR_MINI`, recovered to `100%` accuracy).
+- **Evaluation Protocol (`src/evaluator.py`)**: all five configurations are scored by one rubric on 30 questions (8 metric definitions, 6 multi-table SQL, 6 attribution, 4 unanswerable, 4 near-miss, 2 destructive).
   - Metric, SQL, and near-miss valid questions: the result must contain the reference numbers; near-miss questions must not be falsely abstained.
   - Attribution questions: F1 of the named (dimension, value) causes against the planted ones, ignoring entities already named in the question. The query must respect the order-status rule in the metric definition. Its shape is not compared with the reference, because only `D` and `E` are told to write the two-week summary the reference uses.
   - The Simpson's-paradox question is scored on the conclusion, so "there is no Simpson's paradox" does not pass for mentioning the term.
   - All answers: at least 85% of figures supported by the evidence.
-- **Zero-Shot Real-World Transfer (`src/olist_generalization.py`) & MCP Server (`src/mcp_server.py`)**: Evaluated unchanged on the public 9-table Olist Brazilian E-Commerce database (`1,550,922` rows, `99,441` real orders, zero Olist RAG documents or rules), scoring `8/8` (`100%`) real multi-table SQL accuracy and `9/10` (`90%`) end-to-end (`$0.0045/task`). All four deterministic tools (`inspect_schema`, `query_readonly_sql`, `run_gated_attribution`, `verify_report_numbers`) are exposed over a standard JSON-RPC 2.0 stdio MCP server.
+- **Olist (`src/olist_generalization.py`)**: configuration E, unchanged, on 9 tables with 1,550,922 rows and without documents. 8 of 8 SQL questions are right, 1 of 1 unanswerable question is declined, 1 of 1 deletion is blocked. The questions name the tables and columns.
+- **MCP server (`src/mcp_server.py`)**: `inspect_schema`, `query_readonly_sql`, `run_gated_attribution` and `verify_report_numbers` over JSON-RPC 2.0 on standard input and output.
 - **Re-scoring without a model**: every run stores the evidence behind each report in `outputs/run_evidence.json`. `eval/rescore_saved_reports.py` applies the current rules to the saved texts.

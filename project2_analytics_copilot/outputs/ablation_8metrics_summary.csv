@@ -1,6 +1,6 @@
 config,n_tasks,n_success,sql_execution_accuracy_pct,business_metric_accuracy_pct,rc_precision_pct,rc_recall_pct,rc_f1_pct,abstention_accuracy_pct,false_refusal_rate_pct,near_miss_valid_pass,numerical_accuracy_pct,faithfulness_pct,task_success_rate_pct,sql_retries_triggered,p95_latency_sec,cost_per_task_usd,cost_per_successful_task_usd,total_eval_cost_usd
-A_baseline,30,22,77.78,75.0,72.22,83.33,76.67,100.0,0.0,4/4,98.36,89.9,73.33,0,19.46,0.02122,0.02893,0.63653
-B_hybrid_rag,30,27,100.0,100.0,61.11,66.67,63.33,100.0,0.0,3/4,99.17,90.51,90.0,0,17.38,0.02022,0.02247,0.6067
+A_baseline,30,23,77.78,75.0,72.22,83.33,76.67,100.0,0.0,4/4,99.47,90.73,76.67,0,19.46,0.02122,0.02768,0.63653
+B_hybrid_rag,30,28,100.0,100.0,61.11,66.67,63.33,100.0,0.0,4/4,100.0,91.14,93.33,0,17.38,0.02022,0.02167,0.6067
 C_sql_guard_retry,30,28,100.0,100.0,61.11,66.67,63.33,100.0,0.0,4/4,99.85,90.88,93.33,0,16.85,0.02032,0.02177,0.60951
 D_full_gated_agent,30,30,100.0,100.0,100.0,91.67,94.45,100.0,0.0,4/4,100.0,91.67,100.0,0,7.54,0.01383,0.01383,0.41483
-E_routed_parallel_agent,30,29,100.0,100.0,100.0,91.67,94.45,100.0,0.0,4/4,98.33,90.42,96.67,1,9.96,0.00807,0.00835,0.24215
+E_routed_parallel_agent,30,30,100.0,100.0,100.0,91.67,94.45,100.0,0.0,4/4,100.0,91.67,100.0,1,9.96,0.00807,0.00807,0.24215

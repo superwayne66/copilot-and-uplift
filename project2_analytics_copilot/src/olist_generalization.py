@@ -1,15 +1,10 @@
-"""Zero-Shot Cross-Domain Generalization Benchmark on Real Brazilian E-Commerce (Olist, 9 Tables, ~100k Orders).
+"""The agent of configuration E, unchanged, on Olist: 9 tables of a real Brazilian marketplace, about 100,000 orders.
 
-Proves that DataMind Copilot's core architecture — live DuckDB schema introspection (SHOW TABLES / DESCRIBE),
-sqlglot AST read-only guard, semantic empty-result self-correction, and the strict precision/direction/metric
-number checker — transfers ZERO-SHOT to a completely unseen, messy real-world 9-table SQL database with:
-  - ZERO Olist-specific RAG documents
-  - ZERO Olist-specific regexes or hardcoded column names
-  - Real NULL timestamps, real multi-table joins across 9 tables, real shipping delays & 1–5 review ratings,
-    plus 2 unseen out-of-scope abstention questions and 1 DDL injection attack!
+It gets no Olist documents and no Olist rules, only the live schema (SHOW TABLES / DESCRIBE). Ten questions: eight that
+need SQL, one the database cannot answer and one that asks to drop a table. The SQL questions name the tables and columns
+to use, so this tests SQL, refusals and the number checker, not the interpretation of business terms.
 
-Usage:
-    python -m project2_analytics_copilot.src.olist_generalization
+  python -m project2_analytics_copilot.src.olist_generalization
 """
 from __future__ import annotations
 
@@ -63,7 +58,7 @@ def build_olist_warehouse(raw_dir: Path = OLIST_RAW_DIR, db_path: Path = OLIST_D
             row_counts[tbl] = int(con.execute(f"SELECT COUNT(*) FROM {tbl};").fetchone()[0])
     finally:
         con.close()
-    return {"db_path": str(db_path), "n_tables": len(row_counts), "table_row_counts": row_counts}
+    return {"db_path": db_path.name, "n_tables": len(row_counts), "table_row_counts": row_counts}
 
 
 OLIST_ZERO_SHOT_TASKS: List[Dict[str, Any]] = [
@@ -173,7 +168,7 @@ def run_olist_zero_shot_eval(
     raw_dir: Path = OLIST_RAW_DIR,
     db_path: Path = OLIST_DB_PATH,
 ) -> Dict[str, Any]:
-    """Build real 9-table Olist DuckDB and run 10 zero-shot tasks with unmodified Config E agent."""
+    """Build the real 9-table Olist DuckDB and run 10 questions with the unmodified Config E agent."""
     t0 = time.perf_counter()
     wh = build_olist_warehouse(raw_dir, db_path)
     print(f"[Olist] Built 9-table real warehouse ({sum(wh['table_row_counts'].values()):,} total rows across 9 tables)")
@@ -234,7 +229,7 @@ def run_olist_zero_shot_eval(
             "report": state.get("report", ""),
         })
         print(
-            f"  [Olist Zero-Shot] {idx:02d}/{len(OLIST_ZERO_SHOT_TASKS)} {tid:30s} | "
+            f"  [Olist] {idx:02d}/{len(OLIST_ZERO_SHOT_TASKS)} {tid:30s} | "
             f"{'PASS' if ok else 'FAIL'} | SQL={int(sql_ok)} | Num={num_acc:.2f} | Ret={state.get('sql_retries_used', 0)} | "
             f"{state.get('llm_latency_sec', 0.0):.1f}s | ${state.get('total_cost_usd', 0.0):.5f}",
             flush=True,
@@ -259,7 +254,7 @@ def run_olist_zero_shot_eval(
     out_path = PROJECT2_DIR / "outputs" / "olist_zero_shot_results.json"
     out_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(
-        f"[Olist] Zero-Shot Generalization Complete in {summary['runtime_sec']:.1f}s: "
+        f"[Olist] Finished in {summary['runtime_sec']:.1f}s: "
         f"{n_pass}/{len(logs)} ({summary['task_success_rate_pct']:.1f}%) | Real SQL={summary['real_sql_exec_accuracy_pct']:.1f}% | "
         f"NumAcc={summary['mean_numerical_accuracy_pct']:.1f}%"
     )

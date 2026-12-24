@@ -1,7 +1,7 @@
 {
   "dataset": "Real Brazilian E-Commerce (Olist, 9 tables, 99,441 real orders, ZERO Olist RAG docs or rules)",
   "warehouse": {
-    "db_path": "/Users/yiyi/Documents/GitHub/copilot-and-uplift/project2_analytics_copilot/data/olist_warehouse.duckdb",
+    "db_path": "olist_warehouse.duckdb",
     "n_tables": 9,
     "table_row_counts": {
       "orders": 99441,
@@ -16,10 +16,10 @@
     }
   },
   "n_tasks": 10,
-  "n_success": 9,
-  "task_success_rate_pct": 90.0,
+  "n_success": 10,
+  "task_success_rate_pct": 100.0,
   "real_sql_exec_accuracy_pct": 100.0,
-  "mean_numerical_accuracy_pct": 96.67,
+  "mean_numerical_accuracy_pct": 100.0,
   "sql_retries_triggered": 0,
   "mean_cost_per_task_usd": 0.00454,
   "task_logs": [
@@ -43,13 +43,14 @@
       "query": "在所有已送达（order_status = 'delivered'）且送达时间 order_delivered_customer_date 非空的订单中，实际送达晚于预计时间（order_delivered_customer_date > order_estimated_delivery_date）的延迟送达率（百分比）是多少？",
       "sql_executed": "SELECT ROUND(100.0 * SUM(CASE WHEN order_delivered_customer_date > order_estimated_delivery_date THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) AS late_delivery_rate_pct FROM orders WHERE order_status = 'delivered' AND NOT order_delivered_customer_date IS NULL AND NOT order_estimated_delivery_date IS NULL LIMIT 200",
       "sql_exec_accurate": true,
-      "numerical_accuracy": 0.6667,
-      "task_success": false,
+      "numerical_accuracy": 1.0,
+      "task_success": true,
       "sql_retries_used": 0,
       "report_repaired": true,
       "latency_sec": 6.23,
       "cost_usd": 0.00761,
-      "report": "**结论：延迟送达率为 8.11%。**\n\n在 order_status = 'delivered' 且送达时间与预计送达时间均非空的订单中，实际送达时间晚于预计送达时间的订单占比为 8.11%。该结果由 SQL 直接计算得出，分子为延迟订单数，分母为符合条件的全部订单数。\n\n**数据说明：**\n- SQL 执行成功，返回结果 late_delivery_rate_pct = 8.11。\n- 证据未包含时序因果或辛普森悖论检验相关内容，因此不涉及相关分析。\n- 该查询为聚合查询，仅返回一行结果。"
+      "report": "**结论：延迟送达率为 8.11%。**\n\n在 order_status = 'delivered' 且送达时间与预计送达时间均非空的订单中，实际送达时间晚于预计送达时间的订单占比为 8.11%。该结果由 SQL 直接计算得出，分子为延迟订单数，分母为符合条件的全部订单数。\n\n**数据说明：**\n- SQL 执行成功，返回结果 late_delivery_rate_pct = 8.11。\n- 证据未包含时序因果或辛普森悖论检验相关内容，因此不涉及相关分析。\n- 该查询为聚合查询，仅返回一行结果。",
+      "rescored": "First scored 0.67: the checker rejected \"late_delivery_rate_pct = 8.11\", a repeat of 8.11% without its % sign. Same saved answer, corrected checker."
     },
     {
       "task_id": "OLIST_03_LATE_VS_ONTIME_REVIEW",

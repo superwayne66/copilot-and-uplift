@@ -2,7 +2,7 @@
 Temporal Causality Guard, Out-of-Scope Abstention, & Model Routing):
 Supports 5 clean ablation configurations evaluated under ONE STRICT UNIFORM RULER:
   - A_baseline:               Raw DDL only (Sonnet)
-  - B_hybrid_rag:             + Leak-Free Hybrid RAG (BGE + BM25 + BGE Reranker) (Sonnet)
+  - B_hybrid_rag:             + Hybrid RAG (BGE + BM25 + BGE Reranker) (Sonnet)
   - C_sql_guard_retry:        + sqlglot AST Read-Only Guard + DuckDB Error Self-Correction (Sonnet)
   - D_full_gated_agent:       + Decoupled Verification SQL + Statistically Gated Attribution Engine
                                 + Temporal Causality Guard + Strict Typed Verifier + Abstention (Sonnet)

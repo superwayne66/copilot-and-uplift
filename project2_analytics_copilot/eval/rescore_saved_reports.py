@@ -21,8 +21,8 @@ import pandas as pd
 
 from project2_analytics_copilot.eval.run_eval import plot_ablation, plot_verifier_and_retrieval
 from project2_analytics_copilot.src.blind_eval import run_corrupted_report_check
-from project2_analytics_copilot.src.evaluator import evidence_pool, score_answer, summarize_config
-from project2_analytics_copilot.src.verifier import evaluate_faithfulness
+from project2_analytics_copilot.src.evaluator import score_answer, summarize_config
+from project2_analytics_copilot.src.verifier import evaluate_faithfulness, evidence_pool
 from project2_analytics_copilot.src.warehouse_builder import DB_PATH, PROJECT2_DIR
 
 OUTPUTS = PROJECT2_DIR / "outputs"

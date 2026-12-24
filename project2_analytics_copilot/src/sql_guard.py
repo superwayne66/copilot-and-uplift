@@ -189,7 +189,8 @@ def execute_readonly_sql(
                 blocked_security=True,
             )
 
-    con = duckdb.connect(str(db_path), read_only=True)
+    # read_only protects the database, not the disk: without this setting, SELECT * FROM read_text('/any/file') works
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         df = con.execute(sql_to_run).fetchdf()
         if len(df) > max_rows:
