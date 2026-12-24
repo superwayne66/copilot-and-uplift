@@ -30,9 +30,9 @@ Alibaba Lazada vouchers, 926,669 log rows, checked against a randomized trial of
 - The logs suggest that a voucher adds 4.72 points of conversion. The trial shows 0.37 (95% CI 0.20 to 0.54), 12.6 times less. For the same users, the raw logs overstate the effect about 8 times.
 - A DR-Learner trained on the logs brings the estimate to 0.8. Sending vouchers to its top 30% brings 2.4 to 2.6 times the extra conversions of random targeting in five training runs (p ≤ 0.002 each).
 - It is not significantly better than a plain conversion model (p = 0.80).
-- **Why a 5%–10% permanent holdout pays off (`Act IIIb`).** Training on a 5% holdout (9,083 users) alone loses 66% of Qini (77.4 → 26.3), while using biased logs alone leaves 0.91 points of 10-decile calibration error. Grounding the log-trained DR-Learner on that 5% holdout keeps 100% of the log ranking (Qini 77.4) while cutting decile calibration error by 46% (0.91 → 0.49 points); at 10% holdout, average-effect error falls 62% (0.44 → 0.17 points).
+- A randomized holdout of 9,083 users is too small to correct the model: giving everyone the holdout's average effect does as well (0.47 against 0.45 points of error). Showing an effect of this size takes about 76,000 users.
 
-**Decision:** correct for targeting, keep a 5%–10% randomized holdout to recalibrate levels and slopes, and do not promise a ranking gain over the current conversion model yet.
+**Decision:** correct for targeting, size the randomized holdout with a power calculation, and do not promise a gain over the current conversion model yet.
 
 ## 4. How should a budget be split across coupon values?
 

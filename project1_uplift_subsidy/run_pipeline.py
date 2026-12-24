@@ -40,7 +40,7 @@ from project1_uplift_subsidy.src.lazada_debias import (
     LAZADA_TRAIN,
     run_lazada_observational_debiasing,
 )
-from project1_uplift_subsidy.src.lookup_benchmark import run_lookup_table_benchmark
+from project1_uplift_subsidy.src.lookup_benchmark import add_simulator_truth, run_lookup_table_benchmark
 from project1_uplift_subsidy.src.optimizer import run_track_b_multitier_coupon_optimization
 from project1_uplift_subsidy.src.uplift_models import (
     MultiArmDRLearner,
@@ -205,6 +205,7 @@ def main() -> None:
         sim_export[f"pred_conv_{val}"] = np.round(pred_conv_arms[:, idx + 1], 5)
     sim_export["pred_conv_0"] = np.round(pred_conv_arms[:, 0], 5)
     sim_export["naive_score"] = np.round(naive_b_scores, 5)
+    sim_export = add_simulator_truth(sim_export, df_b_tr, df_b_te)
     sim_export.to_parquet(outputs_dir / "trackB_test_predictions.parquet", index=False)
 
     # 5. Charts for the acts that ran, and one JSON with every act's results
@@ -219,12 +220,12 @@ def main() -> None:
         figures_dir=figures_dir,
     )
 
-    # Act III: Alibaba Lazada, biased logs -> RCT + 5% RCT experimental grounding (writes figures 08 & 09)
+    # Act III and IIIb: Alibaba Lazada, biased logs -> randomized trial, and how large a holdout must be (figures 08 and 09)
     if LAZADA_TRAIN.exists() and LAZADA_TEST.exists():
         print("[+] Act III: Running Lazada debiasing (926,669 biased log rows -> 181,669-user RCT)...")
         lazada_res = run_lazada_observational_debiasing(LAZADA_TRAIN, LAZADA_TEST, seed=42)
-        print("[+] Act IIIb: Running Lazada 5-seed 5%-RCT experimental grounding (data fusion)...")
-        lazada_fusion_res = run_lazada_data_fusion(LAZADA_TRAIN, LAZADA_TEST, seeds=[42, 102, 202, 302, 402])
+        print("[+] Act IIIb: How large must a randomized holdout be?")
+        lazada_fusion_res = run_lazada_data_fusion(LAZADA_TRAIN, LAZADA_TEST)
     else:
         lazada_path = outputs_dir / "lazada_debiasing_results.json"
         lazada_res = json.loads(lazada_path.read_text(encoding="utf-8")) if lazada_path.exists() else None

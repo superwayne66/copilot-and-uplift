@@ -10,7 +10,7 @@ The ranking on real coupon data may differ.
 """
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -34,19 +34,23 @@ def true_monthly_profit(test: pd.DataFrame, arms: np.ndarray, gross_margin: floa
     return float(profit * monthly_users / len(test) / 1e6)
 
 
-def lookup_table_policy(
-    train: pd.DataFrame, test: pd.DataFrame, keys: List[str], budget: float, gross_margin: float
-) -> np.ndarray:
-    """Coupon per test user from segment averages in the training data. No model."""
+def lookup_table_estimates(train: pd.DataFrame, test: pd.DataFrame, keys: List[str]) -> Tuple[np.ndarray, np.ndarray]:
+    """Extra GMV and redemption rate per test user and coupon, read from segment averages in the training data."""
     cell = lambda d: d[keys].astype(str).agg("|".join, axis=1)  # noqa: E731
     means = train.assign(cell=cell(train)).groupby(["cell", "coupon_arm"])[["gmv", "conversion"]].mean().unstack()
     overall = train.groupby("coupon_arm")[["gmv", "conversion"]].mean()
     gmv = means["gmv"].reindex(cell(test)).fillna(overall["gmv"]).to_numpy()
     redeem = means["conversion"].reindex(cell(test)).fillna(overall["conversion"]).to_numpy()
-
     inc_gmv = gmv - gmv[:, [0]]
     # Users in a cell are identical, so a cell at the budget line would be all or nothing. A tiny jitter splits it.
-    inc_gmv *= 1.0 + 1e-4 * np.random.default_rng(0).random((len(test), 1))
+    return inc_gmv * (1.0 + 1e-4 * np.random.default_rng(0).random((len(test), 1))), redeem
+
+
+def lookup_table_policy(
+    train: pd.DataFrame, test: pd.DataFrame, keys: List[str], budget: float, gross_margin: float
+) -> np.ndarray:
+    """Coupon per test user from segment averages in the training data. No model."""
+    inc_gmv, redeem = lookup_table_estimates(train, test, keys)
     cost = CONTACT_COST + redeem * FACE_VALUE
     cost[:, 0] = 0.0
     return solve_lagrangian_dual(inc_gmv, cost, budget, gross_margin)[0]
@@ -60,6 +64,21 @@ def _with_bands(train: pd.DataFrame, test: pd.DataFrame) -> None:
             d[name] = np.searchsorted(edges, d[col].to_numpy(), side="left")
     for d in (train, test):
         d["recency_3m_band"] = np.ceil(d["recency_months"] / 3).astype(int)
+
+
+def add_simulator_truth(out: pd.DataFrame, train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
+    """Columns for the dashboard's budget simulator: the recency x spend quartile table and the true effects."""
+    train, test = train.reset_index(drop=True), test.reset_index(drop=True)
+    _with_bands(train, test)
+    inc_gmv, redeem = lookup_table_estimates(train, test, ["recency_quartile", "spend_quartile"])
+    out = out.reset_index(drop=True)
+    for k, v in enumerate((0, *COUPONS)):
+        if v:
+            out[f"table_cate_gmv_{v}"] = np.round(inc_gmv[:, k], 4)
+            out[f"true_cate_gmv_{v}"] = np.round(test[f"oracle_cate_gmv_{v}"], 4)
+        out[f"table_conv_{v}"] = np.round(redeem[:, k], 5)
+        out[f"true_conv_{v}"] = np.round(test[f"oracle_p_{v}"], 5)
+    return out
 
 
 def run_lookup_table_benchmark(
