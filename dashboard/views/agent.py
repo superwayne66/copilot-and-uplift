@@ -122,7 +122,11 @@ def ask_new() -> None:
             retriever=HybridRAGRetriever(use_neural_models=False),
             db_path=DB_PATH,
         )
-        out = agent.run(question)
+        try:
+            out = agent.run(question)
+        except RuntimeError as exc:
+            st.warning(f"本机 Claude CLI 暂时不可用（如达到额度上限或网络异常）：{exc}")
+            return
         pool = {"sql_rows": out.get("sql_rows") or [], "attribution": out.get("attribution_result"), "sql": out.get("sql"), "context": out.get("context_text")}
         ui.report(out.get("report", ""), annotate(out.get("report", ""), pool))
         st.caption(f"{out.get('llm_latency_sec', 0):.0f} 秒 · {out.get('total_cost_usd', 0) * 100:.1f} 美分")

@@ -2,7 +2,7 @@
 
 Two data science projects with one question in common: **the model gave an answer, but is it right?**
 
-**[Open the interactive demo](https://copilot-and-uplift-dytmzhw56cyts4hy5sy8zc.streamlit.app/)** (in Chinese, no login or API key). You can plant a problem in the data and see whether the engine finds it, or change a number in a report and see whether the checker notices.
+**[Open the interactive demo](https://copilot-and-uplift-dytmzhw56cyts4hy5sy8zc.streamlit.app/)** (in Chinese, no login or API key) · **[Watch the 75-second HD walkthrough video](https://github.com/superwayne66/copilot-and-uplift/raw/main/dashboard/demo/interactive_demo.mp4)** (`dashboard/demo/interactive_demo.mp4`, offline backup). You can plant a problem in the data and see whether the engine finds it, or change a number in a report and see whether the checker notices.
 
 | Plant a problem | Check every number |
 | :---: | :---: |
