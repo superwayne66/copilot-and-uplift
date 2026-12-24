@@ -62,20 +62,20 @@ It skips week numbers, list numbers and whole numbers up to 20 without a unit. I
 
 ### 3. Does each part of the agent help?
 
-30 questions, five configurations, one run each. The questions: 8 metric definitions, 6 SQL, 6 "why did it change", 4 unanswerable, 4 that only look unanswerable, 2 destructive.
+30 questions, five configurations (8 metric definitions, 6 SQL, 6 "why did it change", 4 unanswerable, 4 that only look unanswerable, 2 destructive). The first columns show the committed run (used in the interactive demo); the right column adds **3 independent uncached runs** (450 total executions, `eval/run_multi_trial.py`):
 
-| Configuration | Correct | Root-cause F1 | Cost per question | Model time, 95th percentile |
-| :--- | :---: | :---: | :---: | :---: |
-| A. Table schema only | 23 of 30 | 77% | 2.12¢ | 19.5 s |
-| B. + retrieved definitions | 28 of 30 | 63% | 2.02¢ | 17.4 s |
-| C. + SQL guard and retry | 28 of 30 | 63% | 2.03¢ | 16.9 s |
-| D. + attribution engine, number checker | 30 of 30 | 94% | 1.38¢ | 7.5 s |
-| E. + small model for simple steps, parallel | 30 of 30 | 94% | **0.81¢** | 10.0 s |
+| Configuration | Correct | Root-cause F1 | Cost per question | Model time, 95th percentile | 3 independent runs (range; mean cost) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| A. Table schema only | 23 of 30 | 77% | 2.12¢ | 19.5 s | 23.0 / 30 (22–24; 2.11¢) |
+| B. + retrieved definitions | 28 of 30 | 63% | 2.02¢ | 17.4 s | 28.0 / 30 (28–28; 2.00¢) |
+| C. + SQL guard and retry | 28 of 30 | 63% | 2.03¢ | 16.9 s | 28.3 / 30 (28–29; 2.03¢) |
+| D. + attribution engine, number checker | 30 of 30 | 94% | 1.38¢ | 7.5 s | **30.0 / 30** (30–30; 1.43¢) |
+| E. + small model for simple steps, parallel | 30 of 30 | 94% | **0.81¢** | 10.0 s | **29.7 / 30** (29–30; **0.78¢**) |
 
-- **Definitions matter most.** Six of A's seven mistakes do not follow the company's definitions, for example cancelled orders in the refund rate. The seventh names the wrong cause.
-- **The engine finds what SQL alone misses.** B and C blame the wrong slices for South China's lower order value and see no Simpson's paradox in week 10. D and E get both right.
-- **It also pays for itself.** On "why" questions the SQL shrinks from 2,547 characters in C to 442 in D, and the cost per question from 5.55¢ to 2.44¢. E costs 62% less than A overall.
-- **No configuration refuses too much or too little.** All five decline the four unanswerable questions and answer the four that only look unanswerable.
+- **Definitions matter most.** Across all 3 runs, A misses 6–8 questions per run (consistently 0/3 on refund rate, merchant refund ranking, East China GMV, South China AOV, and Southwest margin).
+- **The engine finds what SQL alone misses.** Across all 3 runs, B fails South China AOV (0/3) and Simpson's paradox (0/3) every single time; C misses Simpson's paradox 3/3 times and South China AOV 2/3 times. D and E get both right in all 3 runs (94.5% root-cause F1 every run).
+- **It also pays for itself.** On "why" questions the SQL shrinks from 2,547 characters in C to 442 in D, and the cost per question from 5.55¢ to 2.44¢. Over 3 runs, E cuts mean cost per question by 63% vs A (2.11¢ → 0.78¢) while passing 89 of 90 question-runs (semantic SQL self-repair fired and recovered once per run, 3/3).
+- **No configuration refuses too much or too little.** Across all 3 runs, all five decline the four unanswerable questions (100%) and answer the four that only look unanswerable (0% false refusal).
 
 All configurations are scored by the same rules; see the top of [`src/evaluator.py`](src/evaluator.py). Costs are estimated from token counts and list prices. Model time leaves out SQL execution and retrieval, so it does not show what running SQL and attribution in parallel saves.
 
@@ -96,8 +96,8 @@ The questions name the tables and columns to use. This tests SQL, refusals and n
 
 ## Limits
 
-- One run per configuration. Repeating it 3–5 times would show how much of the difference is luck.
-- The runs were scored again after the number checker stopped rejecting two kinds of correct figures: a percentage repeated without its % sign, and names such as `SKU_19` followed by the word for unit price. This moved A from 22 to 23, B from 27 to 28 and E from 29 to 30.
+- Three independent uncached runs per configuration confirm the gaps are stable (`D` 30–30, `E` 29–30 vs `B` 28–28, `C` 28–29, `A` 22–24), though E's single miss in 90 question-runs (`NM_02_CAMPAIGN_BUDGET` on run 2) shows that routing simple queries to a smaller model can introduce occasional variance (~1%).
+- The first committed run was scored again after the number checker stopped rejecting two kinds of correct figures: a percentage repeated without its % sign, and names such as `SKU_19` followed by the word for unit price. This moved A from 22 to 23, B from 27 to 28 and E from 29 to 30; runs 2 and 3 ran directly under the fixed checker.
 - Orders in the simulator vary less from week to week than in a real business. On real data the threshold should be set from the past variation of each slice.
 - No document says in which week or region something went wrong, but four of the six "why" questions retrieve a document that describes the same kind of problem. The document on the limits of the data names the topics of the four unanswerable and the four look-alike questions. A sees no documents and gets all eight right as well.
 - `ATTR_04` asks for the device and the category behind a drop. D and E name the device and say that they have no figures by category. The scoring accepts this (F1 0.67).
@@ -106,6 +106,7 @@ The questions name the tables and columns to use. This tests SQL, refusals and n
 
 ```bash
 python -m project2_analytics_copilot.eval.run_eval                 # everything (30 questions); the agent part needs the Claude CLI
+python -m project2_analytics_copilot.eval.run_multi_trial --trials 3 # 3 independent uncached runs across all 5 configs (needs Claude CLI)
 python -m project2_analytics_copilot.eval.rescore_saved_reports    # score the 150 saved reports again, no model needed
 python -m project2_analytics_copilot.src.olist_generalization      # section 5; needs the Olist files and the Claude CLI
 python -m project2_analytics_copilot.src.mcp_server                # MCP server over standard input and output

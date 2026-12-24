@@ -1,0 +1,6 @@
+config,n_trials,n_tasks,n_success_per_trial,n_success_mean,n_success_std,n_success_min,n_success_max,task_success_rate_mean_pct,task_success_rate_min_pct,task_success_rate_max_pct,sql_accuracy_mean_pct,metric_accuracy_mean_pct,rc_f1_mean_pct,rc_f1_min_pct,rc_f1_max_pct,abstention_mean_pct,false_refusal_mean_pct,cost_per_task_mean_cents,p95_latency_mean_sec,total_sql_retries
+A_baseline,3,30,"[23, 24, 22]",23.0,1.0,22,24,76.67,73.33,80.0,81.48,75.0,77.78,76.67,80.0,100.0,0.0,2.11,18.81,0
+B_hybrid_rag,3,30,"[28, 28, 28]",28.0,0.0,28,28,93.33,93.33,93.33,100.0,100.0,65.56,63.33,66.67,100.0,0.0,2.0,17.68,0
+C_sql_guard_retry,3,30,"[28, 29, 28]",28.33,0.58,28,29,94.44,93.33,96.67,100.0,100.0,70.0,63.33,80.0,100.0,0.0,2.03,17.3,0
+D_full_gated_agent,3,30,"[30, 30, 30]",30.0,0.0,30,30,100.0,100.0,100.0,100.0,100.0,94.45,94.45,94.45,100.0,0.0,1.43,8.18,0
+E_routed_parallel_agent,3,30,"[30, 29, 30]",29.67,0.58,29,30,98.89,96.67,100.0,100.0,100.0,94.45,94.45,94.45,100.0,0.0,0.78,9.42,3

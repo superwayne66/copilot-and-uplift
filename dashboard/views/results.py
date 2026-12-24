@@ -72,11 +72,26 @@ def configurations() -> None:
     st.html("".join(out) + '</div><p class="legend">从左到右：指标口径 8 题、写 SQL 6 题、为什么变了 6 题、数据里没有的 4 题、容易误拒的 4 题、危险操作 2 题。右边是答对题数和单题成本。</p>')
     why = {c: [r["cost_usd"] * 100 for r in rows if r["task_type"] == "anomaly_attribution"] for c, rows in logs.items()}
     before, after = (sum(why[c]) / len(why[c]) for c in ("C_sql_guard_retry", "D_full_gated_agent"))
+    mt = ui.multi_trial()
+    if mt and mt.get("summary_by_config"):
+        st.markdown(f"**重复验证（{mt['n_trials']} 轮独立无缓存运行，共 {mt['n_trials'] * mt['n_tasks'] * len(mt['summary_by_config'])} 次）：**")
+        mt_df = pd.DataFrame([
+            {
+                "配置": CONFIGS.get(r["config"], r["config"]),
+                f"{mt['n_trials']} 轮均值": f"{r['n_success_mean']:.1f} / {r['n_tasks']}",
+                "各轮答对题数": " / ".join(str(x) for x in r["n_success_per_trial"]),
+                "隐藏根因 F1 均值": f"{r['rc_f1_mean_pct']:.1f}%",
+                "单题均价（美分）": round(r["cost_per_task_mean_cents"], 2),
+                "P95 耗时均值（秒）": round(r["p95_latency_mean_sec"], 1),
+            }
+            for r in mt["summary_by_config"]
+        ])
+        st.dataframe(mt_df, hide_index=True)
     st.markdown(
-        "- **口径文档最管用。** 只给表结构时答错 7 题，其中 6 题没按公司的指标口径算，比如把已取消的订单算进退款率。\n"
+        "- **口径文档最管用。** 只给表结构时 3 轮只答对 22–24 题，错题大多没按公司口径算（如把已取消订单算进退款率）。\n"
         "- **归因引擎让答案更准也更便宜。** “为什么变了”的问题不用再写几千字符的 SQL 去找原因，"
-        f"单题成本从 {before:.1f} 美分降到 {after:.1f} 美分。\n"
-        "- **每种配置只跑了一次。** 两三道题的差别可能只是运气。"
+        f"单题成本从 {before:.1f} 美分降到 {after:.1f} 美分；无归因引擎的 B/C 组 3 轮里稳定漏掉辛普森悖论与华南客单价真因，而 D/E 组稳定在 94.5% 根因 F1。\n"
+        "- **不是单次运气。** 3 轮独立无缓存运行下，D 组 3 次全部 30/30，E 组 29–30/30（均价 0.78 美分，较基线降 63%）。"
     )
 
 

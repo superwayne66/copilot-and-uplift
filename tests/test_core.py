@@ -471,6 +471,44 @@ def test_mcp_server_jsonrpc_tools_and_ddl_block():
     assert ver_payload["ok"] and ver_payload["numerical_accuracy"] == 1.0
 
 
+def test_concurrent_readonly_duckdb_connections_share_external_access_config():
+    """All read-only DuckDB connections must use the same config so parallel threads never raise ConnectionException."""
+    if not DB_PATH.exists():
+        pytest.skip("Warehouse DB not built yet")
+    from concurrent.futures import ThreadPoolExecutor
+
+    from project2_analytics_copilot.src.knowledge_base import inspect_live_schema
+    from project2_analytics_copilot.src.sql_guard import execute_readonly_sql, get_allowed_tables
+
+    def _work(idx: int):
+        if idx % 4 == 0:
+            r = execute_readonly_sql("SELECT COUNT(*) AS n FROM fact_orders", db_path=DB_PATH)
+            assert r.success and r.df is not None and int(r.df.iloc[0, 0]) == 49184
+        elif idx % 4 == 1:
+            assert "fact_orders" in get_allowed_tables(DB_PATH)
+        elif idx % 4 == 2:
+            assert "fact_orders" in inspect_live_schema(DB_PATH)
+        else:
+            attr = run_period_attribution(16, 15, region="华东", metric_focus="gmv", db_path=DB_PATH)
+            assert attr["verified_root_causes"]
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(_work, range(24)))
+
+
+def test_multi_trial_results_and_readme_consistency():
+    mt = _saved(PROJECT2_DIR / "outputs" / "multi_trial_eval_results.json")
+    assert mt["n_trials"] == 3 and mt["n_tasks"] == 30
+    by_cfg = {r["config"][0]: r for r in mt["summary_by_config"]}
+    assert set(by_cfg) == {"A", "B", "C", "D", "E"}
+    assert by_cfg["D"]["n_success_min"] == 30 and by_cfg["E"]["n_success_min"] >= 29
+    p2_readme = (PROJECT2_DIR / "README.md").read_text(encoding="utf-8")
+    for k in ("A", "B", "C", "D", "E"):
+        r = by_cfg[k]
+        expected = f"({r['n_success_min']}–{r['n_success_max']}; "
+        assert expected in p2_readme or expected.replace("; ", "; **") in p2_readme, f"Missing {expected} in Project 2 README"
+
+
 def test_olist_saved_results():
     ol = _saved(PROJECT2_DIR / "outputs" / "olist_zero_shot_results.json")
     assert ol["n_tasks"] == 10 and ol["n_success"] == 10

@@ -45,6 +45,10 @@ def agent_results() -> Dict[str, Any]:
     return load(str(P2 / "project2_eval_results.json"))
 
 
+def multi_trial() -> Dict[str, Any]:
+    return load(str(P2 / "multi_trial_eval_results.json"))
+
+
 def evidence() -> Dict[str, Any]:
     return load(str(P2 / "run_evidence.json"))
 
