@@ -34,6 +34,7 @@ from project1_uplift_subsidy.src.data_loader import (
 )
 from project1_uplift_subsidy.src.eda_rfm import run_user_eda
 from project1_uplift_subsidy.src.hillstrom_audit import run_hillstrom_forensic_audit
+from project1_uplift_subsidy.src.lazada_data_fusion import run_lazada_data_fusion
 from project1_uplift_subsidy.src.lazada_debias import (
     LAZADA_TEST,
     LAZADA_TRAIN,
@@ -218,14 +219,18 @@ def main() -> None:
         figures_dir=figures_dir,
     )
 
-    # Act III: Alibaba Lazada, biased logs -> RCT (writes its own tables, figure 08 and JSON)
+    # Act III: Alibaba Lazada, biased logs -> RCT + 5% RCT experimental grounding (writes figures 08 & 09)
     if LAZADA_TRAIN.exists() and LAZADA_TEST.exists():
         print("[+] Act III: Running Lazada debiasing (926,669 biased log rows -> 181,669-user RCT)...")
         lazada_res = run_lazada_observational_debiasing(LAZADA_TRAIN, LAZADA_TEST, seed=42)
+        print("[+] Act IIIb: Running Lazada 5-seed 5%-RCT experimental grounding (data fusion)...")
+        lazada_fusion_res = run_lazada_data_fusion(LAZADA_TRAIN, LAZADA_TEST, seeds=[42, 102, 202, 302, 402])
     else:
         lazada_path = outputs_dir / "lazada_debiasing_results.json"
         lazada_res = json.loads(lazada_path.read_text(encoding="utf-8")) if lazada_path.exists() else None
-        print(f"[+] Act III skipped: Lazada CSV files not found. {'Keeping the saved results.' if lazada_res else ''}")
+        fusion_path = outputs_dir / "lazada_data_fusion_results.json"
+        lazada_fusion_res = json.loads(fusion_path.read_text(encoding="utf-8")) if fusion_path.exists() else None
+        print(f"[+] Act III / IIIb skipped: Lazada CSV files not found. {'Keeping the saved results.' if lazada_res else ''}")
 
     summary_payload = {
         "warehouse": wh_summary,
@@ -234,6 +239,7 @@ def main() -> None:
         "act1_hillstrom_forensic_audit": h_audit,
         "act2_criteo_13_98m_scale": {k: v for k, v in (criteo_res or {}).items() if k != "visit_qini_curves"} or None,
         "act3_lazada_1_11m_debiasing": lazada_res,
+        "act3b_lazada_rct_data_fusion": lazada_fusion_res,
         "act4_trackB_multitier_or": track_b_opt,
         "act3_trackB_multitier_or": track_b_opt,
         "act4_lookup_table_benchmark": lookup_bench,
