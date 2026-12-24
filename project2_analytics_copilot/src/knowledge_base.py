@@ -288,7 +288,7 @@ def inspect_live_schema(db_path) -> str:
     """Introspect any DuckDB database dynamically via SHOW TABLES + DESCRIBE (zero hardcoded schema)."""
     import duckdb
 
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         tables = [r[0] for r in con.execute("SHOW TABLES;").fetchall()]
         lines = ["Live DuckDB Database Schema (introspected via SHOW TABLES / DESCRIBE):"]

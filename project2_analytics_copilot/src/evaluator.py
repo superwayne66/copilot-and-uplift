@@ -291,7 +291,7 @@ def evaluate_config_on_benchmark(
     cfg = ABLATION_CONFIGS[config_name]
 
     gold_dfs: Dict[str, pd.DataFrame] = {}
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         for task in tasks:
             if task.get("gold_sql"):

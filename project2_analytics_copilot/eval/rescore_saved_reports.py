@@ -31,7 +31,7 @@ OUTPUTS = PROJECT2_DIR / "outputs"
 def rescore(results: Dict[str, Any], evidence: Dict[str, Any], tasks: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Update results in place and return it."""
     by_id = {t["task_id"]: t for t in tasks}
-    con = duckdb.connect(str(DB_PATH), read_only=True)
+    con = duckdb.connect(str(DB_PATH), read_only=True, config={"enable_external_access": "false"})
     try:
         gold = {t["task_id"]: con.execute(t["gold_sql"]).fetchdf() for t in tasks if t.get("gold_sql")}
     finally:

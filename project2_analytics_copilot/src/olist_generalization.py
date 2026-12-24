@@ -173,7 +173,7 @@ def run_olist_zero_shot_eval(
     wh = build_olist_warehouse(raw_dir, db_path)
     print(f"[Olist] Built 9-table real warehouse ({sum(wh['table_row_counts'].values()):,} total rows across 9 tables)")
 
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         gold_dfs = {
             t["task_id"]: con.execute(t["gold_sql"]).fetchdf()

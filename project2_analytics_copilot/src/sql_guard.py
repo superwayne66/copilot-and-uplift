@@ -67,7 +67,7 @@ def extract_sql_from_text(raw_text: str) -> str:
 
 
 def get_allowed_tables(db_path: Path = DB_PATH) -> set[str]:
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         rows = con.execute("SHOW TABLES;").fetchall()
         return {r[0].lower() for r in rows}

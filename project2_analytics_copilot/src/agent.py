@@ -141,7 +141,7 @@ def _introspect_warehouse_calendar_and_regions(db_path_str: str) -> Tuple[Option
     p = Path(db_path_str)
     if not p.exists():
         return None, (), False
-    con = duckdb.connect(db_path_str, read_only=True)
+    con = duckdb.connect(db_path_str, read_only=True, config={"enable_external_access": "false"})
     try:
         tables = {r[0].lower() for r in con.execute("SHOW TABLES;").fetchall()}
         has_core_wh = {"fact_orders", "fact_order_items", "fact_sessions"}.issubset(tables)

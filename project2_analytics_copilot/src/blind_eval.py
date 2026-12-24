@@ -83,7 +83,7 @@ def run_blind_240_anomaly_and_40_null_eval(
     seed: int = 20261222,
 ) -> Dict[str, object]:
     """Run 240 blind random anomalies + 40 clean null weeks comparing Ungated vs Gated engine."""
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         O = con.execute("SELECT * FROM fact_orders WHERE week_num <= 9;").fetchdf()
         I = con.execute(
@@ -231,7 +231,7 @@ def _inject_anomaly(
 
 def load_clean_weeks(db_path: Path = DB_PATH) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Orders, order items and sessions of weeks 1-9, which contain no planted problem."""
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     try:
         return (
             con.execute("SELECT * FROM fact_orders WHERE week_num <= 9").fetchdf(),

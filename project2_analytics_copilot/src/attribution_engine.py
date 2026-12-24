@@ -137,7 +137,7 @@ def run_period_attribution(
     and temporal causality separation (Pre-Order vs Post-Order)."""
     own_con = con is None
     if con is None:
-        con = duckdb.connect(str(db_path), read_only=True)
+        con = duckdb.connect(str(db_path), read_only=True, config={"enable_external_access": "false"})
     reg_filter_o = f"AND o.region = '{region}'" if region else ""
     reg_filter_s = f"AND s.region = '{region}'" if region else ""
 
