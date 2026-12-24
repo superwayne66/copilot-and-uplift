@@ -2,6 +2,8 @@
 
 Two data science projects with one question in common: **the model gave an answer, but is it right?**
 
+**Live Interactive Demo:** [copilot-and-uplift-dytmzhw56cyts4hy5sy8zc.streamlit.app](https://copilot-and-uplift-dytmzhw56cyts4hy5sy8zc.streamlit.app/) *(no login or API key needed — includes all results and the live Lagrangian dual budget simulator)*
+
 | Project | Question | What came out |
 | :--- | :--- | :--- |
 | **[1. Uplift modeling for coupons](project1_uplift_subsidy/README.md)** | When does a model that predicts *who reacts to a coupon* beat a simple rule? | • Alibaba Lazada's voucher logs overstate the effect **12.6 times**: +4.72 points of conversion in the logs, +0.37 in a randomized trial of 181,669 users. For the same users the factor is about 8.<br>• A DR-Learner trained on those logs cuts the error from 4.35 to 0.42 points. Vouchers for its top 30% bring **2.4 to 2.6 times** the extra conversions of random targeting in five training runs (p ≤ 0.002 each). Its lead over a plain conversion model is not significant (p = 0.80).<br>• Grounding that log-trained model on a **5% randomized holdout** (9,083 users) cuts 10-decile calibration error by **46%** (0.91 to 0.49 points over five seeds) while keeping the log ranking (Qini 77.4 vs 26.3 for training on the 5% trial alone); at 10% holdout the average-effect error drops from 0.44 to 0.17 points.<br>• In a 64,000-user email experiment, **a one-line rule does as well as machine learning** (7.81 vs 7.68 extra visits per 100 users, p = 0.44).<br>• With simulated coupons, 16-cell lookup tables earn 92% to 101% of what the uplift model earns. |

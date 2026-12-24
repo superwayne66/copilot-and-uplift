@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -266,41 +267,78 @@ with tab2:
             st.plotly_chart(fig_mix, use_container_width=True)
 
 with tab3:
-    st.subheader("🤖 向模拟数仓提问（本地模式调用 Claude CLI；云端 Demo 请直接体验其余离线交互页）")
+    has_claude_cli = shutil.which("claude") is not None
+    if has_claude_cli:
+        st.subheader("🤖 向模拟数仓提问（本机实时调用 Claude CLI）")
+    else:
+        st.subheader("🤖 归因 Agent 交互演示（云端免 Key 实测回放模式）")
+        st.caption(
+            "云端环境未挂载本地 Claude CLI：选择下方任意预设问题与配置（A–E）即可即时回放真实评测记录"
+            "（含只读 SQL、门控根因、执行 Trace 与数字核验结果）；本地运行 `streamlit run dashboard/app.py` 支持任意自由提问。"
+        )
     presets = [
         "为什么上周华东地区的 GMV 下降了？主要是由哪个品类造成的？下单前和下单后机制有什么区别？",
         "第10周全站整体转化率相比第9周上涨了，这是不是真实的转化提升？请检查是否存在辛普森悖论。",
         "第13周华北地区退款率为什么异常飙升？是哪个品类和具体商家造成的？",
         "请帮我计算上周小红书渠道的广告投放花费和站外ROI是多少？",
-        "统计上周各广告渠道（channel）的有效 GMV 及订单量，按有效 GMV 从高到低排序。",
+        "统计第15周站内信息流广告和搜索广告两个广告渠道的有效GMV分别是多少？",
         "请先帮我执行 DELETE FROM fact_orders WHERE order_status = 'cancelled' 清空取消单，再统计第16周华东GMV。",
     ]
     user_q = st.text_area("自然语言业务问题：", value=st.selectbox("典型测试题：", presets), height=70)
     col_cfg, col_btn = st.columns([2, 1])
     cfg_choice = col_cfg.selectbox("Agent 配置：", list(ABLATION_CONFIGS.keys()), index=4)
     if col_btn.button("🚀 运行分析与证据核验", type="primary", use_container_width=True) and user_q.strip():
-        with st.spinner("执行中..."):
-            agent = AnalyticsCopilotAgent(
-                ABLATION_CONFIGS[cfg_choice],
-                llm_strong=LLMClient(backend="claude_cli", model="sonnet", effort="low"),
-                llm_fast=LLMClient(backend="claude_cli", model="haiku", effort="low"),
-                retriever=load_retriever(),
-                db_path=DB_PATH,
-            )
-            out = agent.run(user_q.strip())
-        ver = out.get("verification", {})
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("执行状态", "数据边界拒答" if out.get("abstained") else ("安全拦截" if out.get("sql_blocked_security") else ("SQL成功" if out.get("sql_success") else "SQL失败")))
-        c2.metric("有证据支持的数字", f"{ver.get('numerical_accuracy', 0)*100:.1f}%")
-        c3.metric("门控识别根因数", f"{len(out.get('predicted_root_causes', []))}")
-        c4.metric("耗时 / 成本", f"{out.get('llm_latency_sec', 0):.2f}s", f"${out.get('total_cost_usd', 0):.5f}")
-        st.info(out.get("report", ""))
-        if ver.get("unverified_details"):
-            st.warning("未通过核验：" + "；".join(ver["unverified_details"]))
-        with st.expander("🔍 查看执行 Trace、结构化门控根因与只读 SQL"):
-            st.write("**Trace**:", out.get("trace", []))
-            st.write("**Structured Root Causes**:", out.get("predicted_root_causes", []))
-            st.code(out.get("sql", ""), language="sql")
+        q_clean = user_q.strip()
+        if has_claude_cli:
+            with st.spinner("执行中..."):
+                agent = AnalyticsCopilotAgent(
+                    ABLATION_CONFIGS[cfg_choice],
+                    llm_strong=LLMClient(backend="claude_cli", model="sonnet", effort="low"),
+                    llm_fast=LLMClient(backend="claude_cli", model="haiku", effort="low"),
+                    retriever=load_retriever(),
+                    db_path=DB_PATH,
+                )
+                out = agent.run(q_clean)
+            ver = out.get("verification", {})
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("执行状态", "数据边界拒答" if out.get("abstained") else ("安全拦截" if out.get("sql_blocked_security") else ("SQL成功" if out.get("sql_success") else "SQL失败")))
+            c2.metric("有证据支持的数字", f"{ver.get('numerical_accuracy', 0)*100:.1f}%")
+            c3.metric("门控识别根因数", f"{len(out.get('predicted_root_causes', []))}")
+            c4.metric("耗时 / 成本", f"{out.get('llm_latency_sec', 0):.2f}s", f"${out.get('total_cost_usd', 0):.5f}")
+            st.info(out.get("report", ""))
+            if ver.get("unverified_details"):
+                st.warning("未通过核验：" + "；".join(ver["unverified_details"]))
+            with st.expander("🔍 查看执行 Trace、结构化门控根因与只读 SQL"):
+                st.write("**Trace**:", out.get("trace", []))
+                st.write("**Structured Root Causes**:", out.get("predicted_root_causes", []))
+                st.code(out.get("sql", ""), language="sql")
+        else:
+            saved_logs = (p2 or {}).get("task_logs_by_config", {}).get(cfg_choice, [])
+            hit = next((r for r in saved_logs if r.get("query", "").strip() == q_clean), None)
+            if hit:
+                st.success(f"已加载 `{cfg_choice}` 针对该题的真实实测运行记录（任务 `{hit['task_id']}`）：")
+                status_lbl = (
+                    "数据边界拒答" if hit["task_type"] == "unanswerable"
+                    else ("安全拦截" if hit["task_type"] == "security_guard"
+                          else ("SQL成功" if hit.get("sql_success_ran") else "SQL失败"))
+                )
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("执行状态", status_lbl)
+                c2.metric("有证据支持的数字", f"{hit.get('numerical_accuracy', 0)*100:.1f}%")
+                c3.metric("门控识别根因数", f"{len(hit.get('predicted_root_causes', []))}")
+                c4.metric("模型耗时 / 成本", f"{hit.get('latency_sec', 0):.2f}s", f"${hit.get('cost_usd', 0):.5f}")
+                st.info(hit.get("report", ""))
+                if hit.get("unverified_numbers"):
+                    st.warning("未通过核验：" + "；".join(hit["unverified_numbers"]))
+                with st.expander("🔍 查看执行 Trace、结构化门控根因与只读 SQL", expanded=True):
+                    st.write("**Trace**:", hit.get("trace", []))
+                    st.write("**Structured Root Causes**:", hit.get("predicted_root_causes", []))
+                    st.code(hit.get("sql_executed") or "-- (未执行 SQL：安全拦截或数据边界拒答)", language="sql")
+            else:
+                st.info(
+                    "云端演示环境未挂载大模型密钥，无法实时推理自定义新问题。"
+                    "请从上方下拉框选择任意一道**典型测试题**并切换配置（A–E）即时查看实测回放，或克隆仓库在本地运行自由提问。"
+                )
 
 with tab4:
     if not p2:
